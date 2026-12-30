@@ -90,7 +90,7 @@ export function speech(name, text, options = {}) {
 }
 
 /** What takes the place of the microphone in the page. `window.refuse` is an error it answers with instead. */
-const pretend = sound => `const inputs = [['default', 'Speaker', 'audiooutput'], ['default', 'Default - Desk Microphone'], ['a1', 'Desk Microphone'], ['b2', 'Headset']].map(([deviceId, label, kind = 'audioinput']) => ({ kind, deviceId, label }))
+export const pretend = sound => `const inputs = [['default', 'Speaker', 'audiooutput'], ['default', 'Default - Desk Microphone'], ['a1', 'Desk Microphone'], ['b2', 'Headset']].map(([deviceId, label, kind = 'audioinput']) => ({ kind, deviceId, label }))
 navigator.mediaDevices.enumerateDevices = async () => inputs.filter(({ deviceId }) => deviceId !== window.unplugged)
 navigator.mediaDevices.getUserMedia = async ({ audio }) => {
   window.asked = audio.deviceId?.exact ?? 'usual'; if (window.unplugged === window.asked) throw new DOMException('', 'OverconstrainedError')

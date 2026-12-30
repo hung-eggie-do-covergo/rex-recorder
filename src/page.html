@@ -701,7 +701,7 @@ function about() {
   if (mode === 'starting') return ['Allow the microphone if you are asked.']
   if (mode !== 'idle') return ['']
   const take = usedOf(index)
-  if (!take) return [request.waiting ? touch ? 'Tap the yolk, and wait for Speak.' : 'Press Space, and wait for Speak.' : 'The agent isn\'t waiting right now. What you record is kept for it.']
+  if (!take) return [request.waiting ? touch ? 'Tap the red button, and wait for Speak.' : 'Press Space, and wait for Speak.' : 'The agent isn\'t waiting right now. What you record is kept for it.']
   if (take.waiting) return take.problem ? [take.problem, 'bad'] : ['Sending it to the Mac…']
   const wrong = take.problems?.map(({ message }) => message).join(' ')
   if (!take.hearing) return [wrong || 'Saved. Checking the words…', wrong && 'bad']

@@ -9,9 +9,25 @@ the iPad or MacBook in front of you, and you say it. When you tap **Send**, the 
 
 You can listen back, say it again, and choose the take you like best. The Mac listens along and marks the words that weren't clear.
 
+<table>
+<tr>
+<th width="50%">It asks, you say it, it gets the take</th>
+<th width="50%">Not quite right? Say it again</th>
+</tr>
+<tr>
+<td><img src="docs/ask.gif" alt="In Rex on an iPad, an agent asks for the line &quot;Every good story starts with a dinosaur.&quot;, and a page with it opens. A person taps the red button, waits for Speak and says it, and the wave moves with the voice. It says that every word came out clear. They tap Send, and the agent has intro.wav and puts it in the video."></td>
+<td><img src="docs/again.gif" alt="A person says the line, and the page underlines the word dinosaur, as it heard &quot;dinner store&quot;. They tap Again and say it once more. Now every word is clear. They tap Send, and the agent gets the second take."></td>
+</tr>
+<tr>
+<td valign="top"><em>A real iPad, without the waits and closer where the letters are small. The voice is made up, and a script taps and plays the agent.</em></td>
+<td valign="top"><em>The real page in Chrome. The voice is made up here too, and says it wrong the first time. A script taps and plays the agent.</em></td>
+</tr>
+</table>
+
 ## Good to know
 
 **It only works with [Rex](https://www.superlogical.com/rex).** Rex carries the page to the device you are holding, and tells you which agent is waiting.
+It isn't made by the people behind Rex, and the dinosaur in the logo is based on theirs.
 
 - **Who can open the page:** only this Mac, and your own devices through Rex. The link has a secret in it, so don't share it.
 - **Your voice stays with you.** Takes are kept on the Mac, the words are checked there by macOS, and nothing goes to a service.
@@ -67,13 +83,19 @@ On your device:
 
 ## Better together
 
-Three tools for the moments when an agent needs you. Each works alone. Together they take turns, so no page opens over what you are doing.
+Each tool works alone. Together they take turns, so no page opens over what you are doing.
 
-- **[rex-browser](https://github.com/hung-eggie-do-covergo/rex-browser):** a browser that you and your agents share. The recorder can be a tab in it.
-- **rex-recorder:** your voice, whenever an agent needs it.
-- **[rex-dailies](https://github.com/hung-eggie-do-covergo/rex-dailies):** watch a draft video, point at the frame, and your agent gets the note. You can say a line again right there.
+<table>
+<tr>
+<td width="50%"><a href="https://github.com/hung-eggie-do-covergo/rex-dailies"><img src="docs/better-with-rex-dailies.png" alt="Better with rex-dailies: a draft video with a dinosaur and a coffee cup, and beside it the recorder, which says Speak"></a></td>
+<td width="50%"><a href="https://github.com/hung-eggie-do-covergo/rex-browser"><img src="docs/better-with-rex-browser.png" alt="Better with rex-browser: the recorder as a tab in rex-browser, while a line is being recorded"></a></td>
+</tr>
+<tr>
+<td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-dailies">rex-dailies</a> shows you a draft video, and your agent gets your notes with the exact frame. In a note you can say a line again, and hear it in the draft.</td>
+<td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-browser">rex-browser</a> is a browser that you and your agents share. With it, the recorder opens as a tab there.</td>
+</tr>
+</table>
 
 ## License
 
 [Apache-2.0](LICENSE). The package also has the licenses of the Rust libraries in the program. Not affiliated with Superlogical, Anthropic or Apple.
-The dinosaur in the logo is based on the one of Rex.
