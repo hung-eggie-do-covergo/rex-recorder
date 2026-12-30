@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Say a line</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root {
+  --canvas: #f1f1ef; --pane: #fdfdfd; --ink: #181d16; --muted: #696d66; --soft: #181d160d; --line: #181d1617; --bar: #a5a8a1; --hot: #c93f12; --good: #1f7a3f;
+  --glow: linear-gradient(135deg, #8d9ff2, #cfa5ee 48%, #f97b59 88%); --lift: 0 0 0 1px var(--line), 0 1px 0 #fff inset, 0 3px 10px -4px #28143c2e;
+  --sans: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace; color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --canvas: #10120f; --pane: #1c1e1a; --ink: #ececea; --muted: #9b9f97; --soft: #ececea14; --line: #ececea1a; --bar: #6d716a; --hot: #ff8c61; --good: #5fcf83;
+  --glow: linear-gradient(135deg, #34407f, #66437f 48%, #97402a 88%); --lift: 0 0 0 1px var(--line), 0 1px 0 #ffffff12 inset, 0 3px 12px -4px #000a;
+} }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* The page itself never moves under a finger. Only a list that is too long does, up and down. */
+html { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--canvas); }
+body { margin: 0; position: fixed; inset: 0 0 auto; overflow: hidden; height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); color: var(--ink); font: 15px/1.4 var(--sans); letter-spacing: -.005em; -webkit-text-size-adjust: 100%;
+  padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+/* A drag selects no words. Safari needs the fields named, or nobody can type in them. */
+body { -webkit-user-select: none; user-select: none; } input, textarea { -webkit-user-select: text; user-select: text; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--glow); opacity: 0; }
+body.speak::before { opacity: 1; }
+button { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:disabled { opacity: .35; cursor: default; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pane { background: var(--pane); border-radius: 16px; box-shadow: var(--lift); }
+.pill { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 14px; border-radius: 99px; background: var(--soft); white-space: nowrap; }
+.pill svg { width: 16px; height: 16px; }
+.main { background: var(--ink); color: var(--canvas); font-weight: 500; }
+.todo { color: var(--muted); } .good { color: var(--good); } .bad, .changed, .unclear, .flawed { color: var(--hot); }
+/* It lies over the page: a button that moves when it appears is missed by the tap that is on its way. */
+#lost { position: fixed; z-index: 5; top: 11px; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); pointer-events: none; border-radius: 12px; background: var(--hot); color: var(--canvas); text-align: center; padding: 7px 20px; }
+
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 4px 6px 8px; }
+#fold { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; }
+#from { font-weight: 600; line-height: 1.25; margin-right: auto; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#other { min-width: 0; color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; }
+#place { display: block; font-weight: 400; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#lines { grid-row: 3; width: clamp(236px, 25vw, 300px); overflow: hidden auto; overscroll-behavior: none; padding: 1px 4px 12px 1px; margin-right: 4px; }
+#lines h2 { font-size: 13px; font-weight: 500; color: var(--muted); margin: 14px 12px 6px; } #lines h2:first-child { margin-top: 2px; }
+#lines button { display: grid; grid-template-columns: 18px 1fr auto; gap: 2px 10px; width: 100%; text-align: start; padding: 10px 12px; border-radius: 14px; line-height: 1.3; }
+#lines [aria-current] { background: var(--pane); box-shadow: var(--lift); }
+#lines b { font-weight: 400; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#lines small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } #lines small:nth-of-type(2) { grid-column: 2 / -1; }
+#lines .pill { grid-column: 2 / -1; justify-self: start; min-height: 0; padding: 2px 10px; margin-top: 3px; font-size: 13px; color: var(--hot); }
+@media (hover: hover) { #lines button:not([aria-current]):enabled:hover, .key:enabled:hover, #fold:hover { background: var(--soft); } }
+
+main { grid-row: 3; grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+#stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 10px 10px 12px 16px; }
+#about { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 34px; }
+#name { font-weight: 600; overflow-wrap: anywhere; } #name:empty { display: none; }
+#state { display: inline-flex; align-items: center; gap: 6px; }
+#about div { margin-left: auto; display: flex; gap: 6px; }
+#words { flex: 1; min-height: 0; width: 100%; max-width: 940px; overflow: hidden auto; overscroll-behavior: none; display: flex; }
+#text { margin: auto; font-weight: 500; font-size: clamp(28px, 4.6vw, 52px); line-height: 1.14; letter-spacing: -.032em; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+#text.long { font-size: clamp(21px, 2.9vw, 32px); line-height: 1.32; letter-spacing: -.02em; text-align: start; text-wrap: pretty; }
+#text u { color: var(--hot); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+#edit { margin: auto; width: 100%; height: 100%; max-height: 420px; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+#edit textarea { flex: 1; min-height: 70px; resize: none; font: 500 26px/1.3 var(--sans); letter-spacing: -.02em; color: var(--ink); background: var(--soft); border: 0; border-radius: 12px; padding: 14px 16px; outline-offset: -2px; }
+#edit div { display: flex; justify-content: flex-end; gap: 8px; }
+#note { min-height: 42px; display: grid; place-content: center; text-align: center; margin: 0; max-width: 66ch; color: var(--muted); }
+#note.good { color: var(--good); } #note.bad { color: var(--hot); }
+
+#recorder { padding: 12px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#recorder > * { width: 100%; max-width: 760px; }
+#top { display: flex; align-items: center; height: 34px; }
+#word { font-size: 17px; font-weight: 600; } .speak header, .speak #lines { --muted: var(--ink); --hot: var(--ink); }
+.speak #word { font-size: 30px; letter-spacing: -.03em; color: var(--hot); }
+#clock { margin-left: auto; font: 15px var(--mono); color: var(--muted); }
+#wave { height: 54px; display: grid; grid-template-columns: repeat(150, minmax(0, 1fr)); align-items: center; }
+#wave i { height: 2px; min-width: 1px; width: 60%; border-radius: 2px; background: var(--bar); }
+#wave .on { background: var(--hot); } #wave.play { cursor: pointer; }
+#keys { display: flex; justify-content: center; align-items: flex-start; gap: 10px; }
+.key { width: 88px; min-height: 70px; padding: 8px 0 6px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; }
+.key svg { width: 20px; height: 20px; } .solid { fill: currentColor; }
+kbd { font: 11px/1 var(--mono); color: var(--muted); padding: 3px 6px; border-radius: 5px; background: var(--soft); }
+#yolk { width: 150px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); }
+#record { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(#fff, #e3e3e0); box-shadow: 0 0 0 1px #181d161f, 0 1px 0 #fff inset, 0 6px 14px -5px #28143c66; display: grid; place-items: center; }
+#record i { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 32% 24%, #ffc3a3, #ff7d4d 42%, #e2481c 92%); box-shadow: 0 1px 1px #fff8 inset, 0 -4px 8px #a8260640 inset, 0 1px 3px #0004; }
+#record.on i { width: 28px; height: 28px; border-radius: 8px; }
+#record.busy i { width: 30px; height: 30px; background: none; box-shadow: none; border: 3px solid #e2481c; border-right-color: #0000; animation: turn .9s linear infinite; }
+@keyframes turn { to { rotate: 1turn; } }
+#input { display: flex; align-items: center; gap: 9px; color: var(--muted); }
+#mic { font: inherit; letter-spacing: inherit; min-width: 0; flex: none; max-width: 60%; min-height: 34px; padding: 5px 32px 5px 14px; border: 0; border-radius: 99px; color: var(--ink); appearance: none; text-overflow: ellipsis;
+  background: var(--soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858981' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9 4-4 4 4M8 15l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center / 16px; }
+#after { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#box { overflow: hidden; width: min(420px, calc(100vw - 24px)); margin: 0; inset: auto; border: 0; padding: 12px 14px; color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 16px 44px -8px #28143c59; }
+#box h2 { font-size: 13px; font-weight: 500; color: var(--muted); margin: 2px 2px 6px; }
+#takes { list-style: none; margin: 0; padding: 0; max-height: min(320px, 50vh); overflow: hidden auto; overscroll-behavior: none; }
+#takes li { display: flex; align-items: center; gap: 10px; min-height: 50px; font-variant-numeric: tabular-nums; }
+#takes li > button:first-child { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); }
+#takes div { flex: 1; min-width: 0; line-height: 1.3; } #takes small { display: block; font-size: 13px; }
+
+#panel { grid-row: 3; grid-column: 1 / -1; display: grid; place-content: center; justify-items: center; padding: 24px; text-align: center; }
+#lines:not([hidden]) ~ #panel { grid-column: 2; }
+#panel h1 { font-weight: 500; font-size: clamp(26px, 4vw, 40px); line-height: 1.12; letter-spacing: -.035em; margin: 0 0 8px; max-width: 18em; text-wrap: balance; }
+#panel p { font-size: 17px; margin: 0 0 20px; max-width: 34em; color: var(--muted); text-wrap: pretty; }
+#panel div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; }
+#panel input { width: 100%; max-width: 520px; margin-top: 18px; font: 13px var(--mono); color: var(--muted); background: var(--soft); border: 0; border-radius: 10px; padding: 11px; text-align: center; }
+
+.inside { height: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.inside :is(#lines, #fold, #from, #other, #back, #next, #after, kbd, #change span, #history svg) { display: none; } .inside main { gap: 6px; }
+.inside header { order: 1; min-height: 0; padding: 0; justify-content: space-between; } .inside header .pill { min-height: 44px; padding-inline: 18px; }
+.inside #lost { order: 2; position: static; translate: none; width: auto; max-width: none; font-size: 14px; }
+.inside #about { gap: 6px 8px; } .inside #change { padding-inline: 9px; } .inside .key { min-height: 52px; }
+.inside #stage { padding: 8px 8px 6px 12px; } .inside #words { min-height: 62px; } .inside #text { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; padding: 8px 0; } .inside #text.long { font-size: 18px; }
+.inside #edit textarea { min-height: 96px; font-size: 20px; } .inside #note { min-height: 28px; padding-bottom: 6px; font-size: 14px; } .inside #yolk { width: 136px; }
+.inside #recorder { padding: 8px 12px 10px; gap: 6px; } .inside #wave { height: 38px; } .inside #mic { max-width: 100%; flex-shrink: 1; }
+.inside #panel { padding: 20px 14px; } .inside #panel h1 { font-size: 22px; } .inside #panel p { font-size: 15px; margin-bottom: 14px; }
+html:has(.inside) { height: auto; }
+/* For a frame with little room: what they need to say the line, and nothing else. */
+.low :is(#wave, #input) { display: none; } .low #stage { padding: 4px 6px 2px 12px; } .low #words { min-height: 0; } .low #text { font-size: 18px; padding: 2px 0; max-height: 92px; overflow: hidden auto; }
+.low #note { min-height: 20px; padding-bottom: 2px; font-size: 13px; } .low #edit textarea { min-height: 64px; font-size: 17px; }
+.low #recorder { position: relative; padding: 6px 12px; } .low #top { position: absolute; inset: 6px 14px auto; width: auto; height: 26px; } .low #word { font-size: 15px; } .low.speak #word { font-size: 24px; } .low #clock { font-size: 14px; }
+.low #keys { align-items: flex-end; } .low .key { padding-block: 4px 0; width: 80px; font-size: 13px; white-space: nowrap; } .low #yolk { gap: 3px; width: 126px; font-size: 13px; } .low #record { width: 62px; height: 62px; } .low #record i { width: 46px; height: 46px; } .low #record.on i { width: 24px; height: 24px; }
+
+.tab #from > :first-child { display: none; }
+.touch kbd { display: none; } .touch .key { min-height: 56px; } .touch .pill, .touch #mic { min-height: 44px; } .touch #lines .pill { min-height: 0; } .touch #fold { width: 44px; height: 44px; }
+@media (max-width: 760px) {
+  #lost { top: 62px; }
+  #lines { grid-column: 1 / -1; width: 100%; } main { grid-column: 1 / -1; } header { padding: 4px; gap: 6px; } #stage { padding: 10px; }
+  #recorder { padding: 10px 8px; } #keys { gap: 0; } .key { width: 62px; font-size: 14px; white-space: normal; } #yolk { width: 104px; font-size: 14px; } #mic { max-width: 88%; } #after { display: none; }
+}
+@media (max-height: 700px) { header { min-height: 48px; } #stage { padding-bottom: 4px; } #recorder { gap: 4px; padding-block: 6px 8px; } #wave { height: 38px; } #note { min-height: 28px; } }
+@media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .5s; } #record i { transition: width .2s, height .2s, border-radius .2s; } }
+</style>
+<body>
+<div id="lost" role="status" hidden></div>
+<header>
+  <button id="fold" aria-label="Lines" aria-controls="lines"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M9.5 5v14M5.7 8.5h1.2M5.7 11h1.2"/></svg></button>
+  <div id="from"><span></span><span id="place"></span></div><button class="pill" id="close" hidden>Close</button><button class="pill" id="other"></button><button class="pill" id="send"></button>
+</header>
+<nav id="lines" aria-label="Lines"></nav>
+<main>
+  <section id="stage" class="pane" aria-label="Line">
+    <div id="about">
+      <span id="name"></span><span id="state"></span><button class="pill" id="fine" title="Keep this take and stop asking">It's fine</button>
+      <div><button class="pill" id="change" aria-label="Change words" title="E, or double-click the line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4.5L16.5 4 20 7.5 8.500 19z"/></svg><span>Change words</span></button><button class="pill" id="history" popovertarget="box"></button></div>
+    </div>
+    <div id="words">
+      <p id="text" title="Double-click to change the words"></p>
+      <div id="edit" hidden><textarea aria-label="The words of this line"></textarea><div><button class="pill" id="cancel">Cancel</button><button class="pill main" id="save">Save words</button></div></div>
+    </div>
+    <p id="note" role="status"></p>
+  </section>
+  <section id="recorder" class="pane" aria-label="Recorder">
+    <div id="top"><span id="word" role="status"></span><span id="clock"></span></div>
+    <div id="wave" aria-hidden="true"></div>
+    <div id="keys">
+      <button class="key" id="back"></button><button class="key" id="play"></button>
+      <div id="yolk"><button id="record"><i></i></button><span id="under"></span></div>
+      <button class="key" id="again"></button><button class="key" id="next"></button>
+    </div>
+    <div id="input"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><select id="mic" aria-label="Microphone"></select><span id="after"></span></div>
+  </section>
+</main>
+<div id="panel" class="pane" hidden></div>
+<div id="box" class="pane" popover><h2></h2><ul id="takes" aria-label="Takes"></ul></div>
+<script type="module">
+const $ = id => document.getElementById(id), base = location.pathname, params = new URLSearchParams(location.search)
+const HUSH = 1000, BARS = 150, touch = matchMedia('(hover: none)').matches, tablet = /iPad|iPhone/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+// In a frame the page shows one request and tells the page around it what happens: small in a note of rex-dailies, or as a tab of rex-browser.
+const inside = params.has('inside'), tab = params.has('tab'), framed = inside || tab
+const tell = (type, data) => { if (inside || tab && ['ready', 'recording', 'done'].includes(type)) parent.postMessage({ app: 'rex-recorder', request: params.get('r'), type, ...data }, location.origin) }
+const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props)
+const post = async (path, data) => { const answer = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }).catch(() => { throw new Error('The Mac doesn\'t answer. Try again in a moment.') }); const value = await answer.json(); if (!answer.ok) throw new Error(value.error); return value }
+
+// The takes on this device. One stays until the Mac has it whole.
+
+const database = await new Promise(resolve => {
+  try {
+    const opening = indexedDB.open('takes', 1)
+    opening.onupgradeneeded = () => { opening.result.createObjectStore('takes', { keyPath: 'id' }); opening.result.createObjectStore('parts', { keyPath: ['take', 'number'] }) }
+    opening.onsuccess = () => resolve(opening.result); opening.onerror = opening.onblocked = () => resolve()
+  } catch { resolve() }
+})
+navigator.storage?.persist?.().catch(() => {})
+/** Runs one change or question. Without a database the takes are only in memory, until they are sent. */
+const stored = (store, mode, job) => new Promise((resolve, reject) => {
+  if (!database) return resolve()
+  const change = database.transaction(store, mode), asked = job(...[store].flat().map(name => change.objectStore(name)))
+  change.oncomplete = () => resolve(asked?.result); change.onerror = change.onabort = () => reject(change.error)
+})
+const partsOf = id => IDBKeyRange.bound([id, 0], [id, Infinity])
+const forget = id => stored(['takes', 'parts'], 'readwrite', (takes, parts) => { takes.delete(id); parts.delete(partsOf(id)) }).catch(() => {})
+
+/** Takes that the Mac doesn't have yet, by id. `parts` is the sound, when it was recorded since the page opened. */
+const pending = new Map()
+
+function wav(parts, rate) {
+  const size = parts.reduce((sum, part) => sum + part.byteLength, 0), head = new DataView(new ArrayBuffer(44))
+  const word = (at, text) => [...text].forEach((letter, i) => head.setUint8(at + i, letter.charCodeAt()))
+  word(0, 'RIFF'); head.setUint32(4, 36 + size, true); word(8, 'WAVEfmt '); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true)
+  head.setUint32(24, rate, true); head.setUint32(28, rate * 3, true); head.setUint16(32, 3, true); head.setUint16(34, 24, true); word(36, 'data'); head.setUint32(40, size, true)
+  return new Blob([head, ...parts], { type: 'audio/wav' })
+}
+async function fileOf(take) {
+  if (take.file) return take.file
+  const parts = take.parts ?? (await stored('parts', 'readonly', parts => parts.getAll(partsOf(take.id)))).map(({ data }) => data)
+  take.parts = undefined
+  return take.file = wav(parts, take.rate)
+}
+
+/** The loudest moment in each slice of a take, up to 100, as if the take were loud enough. The Mac makes it so, and gives the exact shape then. */
+async function shapeOf(take) {
+  const data = new Uint8Array(await (await fileOf(take)).arrayBuffer()), count = (data.length - 44) / 3
+  const peaks = Array.from({ length: BARS }, (_, bar) => {
+    let peak = 0
+    for (let i = Math.floor(bar * count / BARS), end = Math.floor((bar + 1) * count / BARS); i < end; i += 4) { const at = 44 + i * 3; peak = Math.max(peak, Math.abs((data[at] << 8 | data[at + 1] << 16 | data[at + 2] << 24) / 2147483648)) }
+    return peak
+  })
+  // A few slices may be clicks.
+  const gain = Math.min(63, .7 / Math.max(.001, peaks.toSorted((a, b) => a - b)[BARS - 8]))
+  return peaks.map(peak => Math.min(100, Math.round(peak * gain * 100)))
+}
+
+let sending = false, later
+async function send() {
+  if (sending) return
+  sending = true
+  for (const take of [...pending.values()].filter(({ refused }) => !refused)) {
+    try {
+      const file = await fileOf(take)
+      take.mic.bars ??= await shapeOf(take)
+      take.sum ??= [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+      const query = new URLSearchParams({ request: take.request, line: take.line, id: take.id, at: take.at })
+      const answer = await fetch(`${base}take?${query}`, { method: 'PUT', body: file, headers: { 'x-sha256': take.sum, 'x-mic': JSON.stringify(take.mic).replace(/[^ -~]/g, letter => `\\u${letter.charCodeAt().toString(16).padStart(4, '0')}`) } })
+      const { saved, error } = await answer.json()
+      if (!saved) { take.refused = answer.status === 404 || answer.status === 400; take.problem = error; continue }
+      await forget(take.id)
+      pending.delete(take.id)
+      if (take.url) URL.revokeObjectURL(take.url)
+    } catch { break }
+  }
+  sending = false; draw()
+  clearTimeout(later); if (left()) later = setTimeout(send, 3000)
+}
+const left = id => [...pending.values()].filter(take => !take.refused && (!id || take.request === id)).length
+
+/** Finds what an earlier page left behind, such as a recording that was cut off when it closed. */
+async function recover() {
+  for (const take of await stored('takes', 'readonly', takes => takes.getAll()).catch(() => {}) ?? []) {
+    if (pending.has(take.id)) continue
+    // A page that still records holds the lock, so its take isn't touched.
+    const free = take.done || !navigator.locks || await navigator.locks.request(take.id, { ifAvailable: true }, lock => !!lock)
+    if (!free) continue
+    if (!take.done) {
+      const count = await stored('parts', 'readonly', parts => parts.count(partsOf(take.id)))
+      if (!count) { await forget(take.id); continue }
+      take.mic.cut = true
+    }
+    pending.set(take.id, take)
+  }
+  send()
+}
+
+// Recording
+
+const worklet = URL.createObjectURL(new Blob([`registerProcessor('tap', class extends AudioWorkletProcessor {
+  constructor() { super(); this.data = new Float32Array(2048); this.at = 0; this.frames = 0; this.port.onmessage = () => { this.over = true; this.pass() } }
+  pass() { this.port.postMessage({ data: this.data.slice(0, this.at), over: this.over, late: this.began ? (this.last - this.began) / 1000 - this.frames / sampleRate : 0 }); this.at = 0 }
+  process([[sound]]) {
+    if (this.over) return false
+    if (!sound && !this.began) return true
+    this.last = Date.now(); this.began ??= this.last
+    if (sound) this.data.set(sound, this.at); else this.data.fill(0, this.at, this.at + 128)
+    this.at += 128; this.frames += 128
+    if (this.at === 2048) this.pass()
+    return true
+  }
+})`], { type: 'text/javascript' }))
+
+let mode = 'idle', now       // idle, starting, hush, speak, saving
+const taking = () => mode === 'hush' || mode === 'speak'
+let said, saved              // what the page says below the line, and the take that was made just now
+
+async function record() {
+  if (taking()) return stop()
+  if (mode !== 'idle' || !request || sent) return
+  mode = 'starting'; clear(); live = []; say(''); draw()
+  const take = { id: crypto.randomUUID(), request: request.id, line: index, at: Date.now(), parts: [], mic: {} }
+  now = { take, waiting: [], number: 0, peak: 0, seconds: 0 }
+  const mine = now
+  post('busy', { recording: true }).catch(() => {}); tell('recording', { on: true })
+  const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 }
+  if (!navigator.mediaDevices?.getUserMedia) mine.failed = new DOMException('', 'NoMicrophoneHere')
+  for (let turn = 1; turn <= 2 && !mine.failed; turn++) {
+    const before = session('play-and-record')
+    try { await open(mine, want); break } catch (error) {
+      if (gone(mine)) return
+      post('busy', { failed: `${mine.step}, try ${turn}: ${error.name} "${error.message}", session ${before} then ${session()}${framed ? ', in a frame' : ''}` }).catch(() => {})
+      // Safari refuses while the sound of a take still holds the device. A moment later it doesn't.
+      if (turn === 2 || error.name !== 'InvalidStateError') { mine.failed = error; break }
+      letGo(mine); await new Promise(resolve => setTimeout(resolve, 300))
+    }
+  }
+  if (gone(mine)) return
+  const error = mine.failed
+  if (error) {
+    release(mine); now = undefined; mode = 'idle'
+    if (error.name === 'OverconstrainedError') { wanted = null; localStorage.removeItem('mic'); findMics(); say('That microphone is gone, so this uses the usual one. Record again.', 'bad'); return draw() }
+    refused = error.name; draw(); return offer()
+  }
+  await stored('takes', 'readwrite', takes => takes.put({ ...take, parts: undefined })).catch(() => {})
+  navigator.locks?.request(take.id, () => new Promise(resolve => { mine.release = resolve }))
+  navigator.wakeLock?.request('screen').then(lock => { if (now === mine) mine.awake = lock; else lock.release() }, () => {})
+}
+
+/** The microphone was taken away, or they tapped Stop, before the last step of the start was over. */
+const gone = mine => now !== mine || mode === 'saving'
+/** Safari gives no microphone while this page, or the one around it, says that it only plays. Without a type it tells which there is. */
+function session(type) {
+  const all = []
+  for (let at = window; ; at = at.parent) {
+    try { const own = at.navigator.audioSession; if (own) { all.push(own.type); if (type) own.type = type } } catch { break }
+    if (at === at.parent) break
+  }
+  return all.join('/') || 'none'
+}
+
+async function open(mine, want) {
+  const { take } = mine, picked = chosenMic()
+  mine.step = 'getUserMedia'
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: picked ? { ...want, deviceId: { exact: picked.deviceId } } : want })
+  mine.stream = stream
+  const [track] = stream.getAudioTracks(), { sampleRate, echoCancellation, noiseSuppression, autoGainControl } = track.getSettings()
+  take.rate = 48000; take.mic = { label: track.label, sampleRate, echoCancellation, noiseSuppression, autoGainControl, browser: navigator.userAgent }
+  if (!picked) usual = track.label
+  findMics()
+  const cut = () => { if (now === mine && mode !== 'saving') stop(true) }
+  track.onended = track.onmute = cut
+  // Chrome gives the samples on the microphone's own clock. Web Audio runs on the speaker's: with two devices they drift apart, which leaves holes.
+  // shortcut: a microphone at another rate still goes through Web Audio, which makes it 48 kHz. Change that when somebody has one.
+  if (window.MediaStreamTrackProcessor && sampleRate === 48000) straight(mine, track, cut)
+  else if (!(sampleRate === 48000 && await written(mine, cut)) && !gone(mine)) await through(mine, cut)
+}
+
+/** Takes the samples as the microphone gives them. */
+async function straight(mine, track, cut) {
+  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1000 }).readable.getReader()
+  let frames = 0, began, lost = 0, over = false, block = new Float32Array(2400), at = 0
+  mine.end = () => { over = true }
+  while (!over) {
+    const { value, done } = await reader.read()
+    if (done) break
+    const { numberOfFrames: count, numberOfChannels: channels, timestamp } = value, sound = new Float32Array(count), one = new Float32Array(count)
+    for (let planeIndex = 0; planeIndex < channels; planeIndex++) { value.copyTo(one, { planeIndex, format: 'f32-planar' }); for (let i = 0; i < count; i++) sound[i] += one[i] / channels }
+    began ??= timestamp; lost = (timestamp - began) / 1e6 - frames / (mine.take.rate = value.sampleRate); frames += count; value.close()
+    if (at + count > block.length) { heard(mine, { data: block.slice(0, at), lost }); at = 0; if (count > block.length) block = new Float32Array(count) }
+    block.set(sound, at); at += count
+  }
+  reader.cancel().catch(() => {})
+  if (!over) { mine.end = undefined; cut() }
+  heard(mine, { data: block.slice(0, at), lost, over: true })
+}
+
+/** Safari's own recorder writes every sample. Its Web Audio leaves some out, without a sound. False if this browser can't do it. */
+async function written(mine, cut) {
+  const mimeType = 'audio/mp4; codecs=pcm'
+  if (!window.MediaRecorder?.isTypeSupported(mimeType)) return false
+  mine.step = 'MediaRecorder'
+  const recorder = new MediaRecorder(mine.stream, { mimeType }), samples = unpack(), began = Date.now()
+  let given = false, over = false, broken = false, order = Promise.resolve()
+  recorder.ondataavailable = ({ data }) => {
+    order = order.then(async () => {
+      if (broken) return
+      const sound = samples(new Uint8Array(await data.arrayBuffer()))
+      for (let at = 0; at < sound.length; at += 2400) heard(mine, { data: sound.subarray(at, at + 2400) })
+      given ||= sound.length > 0
+    }).catch(() => { broken = true; if (given && !over) cut() })
+  }
+  recorder.onstop = async () => {
+    await order
+    if (!given) return
+    if (!over) { mine.end = undefined; cut() }
+    heard(mine, { data: new Float32Array(0), over: true })
+  }
+  recorder.start(100)
+  while (!given && !broken && !gone(mine) && Date.now() - began < 3000) await new Promise(resolve => setTimeout(resolve, 20))
+  if (!given) { broken = true; if (recorder.state !== 'inactive') recorder.stop(); return false }
+  mine.end = () => { over = true; if (recorder.state !== 'inactive') recorder.stop() }
+  return true
+}
+
+/** Gives the samples in each new piece of an MP4 with plain 48 kHz sound, as one channel. Throws if it is anything else. */
+function unpack() {
+  let rest = new Uint8Array(0), form
+  return bytes => {
+    const all = new Uint8Array(rest.length + bytes.length), view = new DataView(all.buffer), sounds = []
+    all.set(rest); all.set(bytes, rest.length)
+    const name = at => String.fromCharCode(...all.subarray(at, at + 4))
+    let at = 0
+    for (let size; at + 8 <= all.length && at + (size = view.getUint32(at)) <= all.length; at += size) {
+      if (size < 8) throw new Error('MP4 box')
+      if (name(at + 4) === 'moov') {
+        const find = word => { for (let i = at + 8; i < at + size - 32; i++) if (name(i) === word) return i }, entry = find('fpcm'), detail = find('pcmC')
+        form = { channels: view.getUint16(entry + 20), little: (all[detail + 8] & 1) === 1 }
+        if (!entry || !detail || all[detail + 9] !== 32 || !form.channels || view.getUint32(entry + 28) !== 48000 * 65536) throw new Error('MP4 sound')
+      }
+      if (name(at + 4) === 'mdat') {
+        const { channels, little } = form, sound = new Float32Array((size - 8) / 4 / channels)
+        for (let i = 0; i < sound.length * channels; i++) sound[Math.floor(i / channels)] += view.getFloat32(at + 8 + i * 4, little) / channels
+        sounds.push(sound)
+      }
+    }
+    rest = all.slice(at)
+    const joined = new Float32Array(sounds.reduce((sum, sound) => sum + sound.length, 0))
+    sounds.reduce((to, sound) => { joined.set(sound, to); return to + sound.length }, 0)
+    return joined
+  }
+}
+
+/** Takes the samples through Web Audio, which every browser has. */
+async function through(mine, cut) {
+  mine.context = new AudioContext({ sampleRate: 48000 }); mine.take.rate = mine.context.sampleRate
+  const { context } = mine
+  mine.step = 'addModule'; await context.audioWorklet.addModule(worklet)
+  if (gone(mine)) return
+  mine.tap = new AudioWorkletNode(mine.context, 'tap', { channelCount: 1, channelCountMode: 'explicit' })
+  mine.tap.port.onmessage = ({ data }) => heard(mine, data)
+  // It has to lead to the speaker or Safari never runs it. It gives out silence.
+  mine.context.createMediaStreamSource(mine.stream).connect(mine.tap).connect(mine.context.destination)
+  mine.step = 'resume'; await context.resume()
+  if (gone(mine)) return
+  mine.end = () => mine.tap.port.postMessage('stop')
+  mine.context.onstatechange = () => { if (mine.context.state !== 'running') cut() }
+}
+
+function letGo(mine) {
+  mine.stream?.getTracks().forEach(track => { track.onended = track.onmute = null; track.stop() })
+  if (mine.context) { mine.context.onstatechange = null; mine.context.close().catch(() => {}) }
+  mine.stream = mine.context = undefined
+}
+function release(mine) {
+  letGo(mine); session('auto')
+  mine.awake?.release().catch(() => {}); mine.release?.(); post('busy', { recording: false }).catch(() => {}); tell('recording', { on: false })
+}
+
+/** 24 bits hold every sample of a microphone exactly. */
+function to24(sound) {
+  const out = new Uint8Array(sound.length * 3)
+  for (let i = 0, at = 0; i < sound.length; i++) {
+    const value = Math.max(-8388608, Math.min(8388607, Math.round(sound[i] * 8388608)))
+    out[at++] = value; out[at++] = value >> 8; out[at++] = value >> 16
+  }
+  return out
+}
+
+/** `lost` is sound that is gone. `late` is sound that is still on its way: Safari stalls now and then, and gives it later. */
+function heard(mine, { data, over, lost = 0, late = 0 }) {
+  if (mine.closed) return
+  mine.last = Date.now(); mine.late = Math.max(0, late)
+  const { take } = mine
+  let peak = 0
+  for (const value of data) peak = Math.max(peak, Math.abs(value))
+  mine.peak = Math.max(mine.peak, peak); mine.seconds += data.length / take.rate; take.mic.lost = Math.max(0, lost)
+  if (data.length) { const part = to24(data); take.parts.push(part); mine.waiting.push(part) }
+  if (mine.waiting.length >= 12 || over) keepPart(mine)
+  if (over) return mine.stopped?.()
+  if (mode === 'starting') { mode = 'hush'; draw() }
+  if (mode === 'hush' && mine.seconds * 1000 > HUSH) { mode = 'speak'; draw() }
+  // How loud a microphone is differs by 40 dB, so the shape goes from the room's own noise to the loudest word so far.
+  const level = 20 * Math.log10(peak + 1e-6)
+  if (level > -110) mine.room = Math.min(mine.room ?? 0, level)
+  if (mode === 'speak') mine.top = Math.max(mine.top ?? -120, level)
+  if (taking()) { live.push(level); $('clock').textContent = clock(mine.seconds); wave() }
+  if (mode === 'speak') {
+    if (peak > 0.99) mine.loud = Date.now()
+    const text = mine.seconds > 4 && mine.peak < 0.003 ? `I can't hear you on ${take.mic.label || 'this microphone'}. Is it the right one?` : Date.now() - mine.loud < 1500 ? 'Too loud. Move back a little.' : ''
+    if (text !== said.text) say(text, 'bad')
+  }
+}
+function keepPart(mine) {
+  if (!mine.waiting.length) return
+  const data = new Uint8Array(mine.waiting.reduce((sum, part) => sum + part.length, 0)), number = mine.number++
+  mine.waiting.reduce((at, part) => { data.set(part, at); return at + part.length }, 0); mine.waiting = []
+  mine.kept = Promise.all([mine.kept, stored('parts', 'readwrite', parts => parts.put({ take: mine.take.id, number, data }))]).catch(() => {})
+}
+
+async function stop(cut = false, drop = false) {
+  const mine = now, { take } = mine, short = drop || mode !== 'speak'
+  mode = 'saving'; say(''); draw()
+  if (cut) take.mic.cut = true
+  // What was said until now may still be on its way, and a last word needs a moment to fade.
+  const due = mine.seconds + mine.late + (Date.now() - mine.last) / 1000
+  if (!cut && !short) for (const end = Date.now() + 3000; mine.seconds < due + 0.25 && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 20))
+  const never = due - mine.seconds
+  // A microphone that was taken away may never answer.
+  await new Promise(resolve => { mine.stopped = resolve; mine.end?.(); setTimeout(resolve, 1000) })
+  mine.closed = true; take.seconds = mine.seconds
+  // A microphone can stop giving sound without saying so.
+  if (never > 0.1) take.mic.lost += never
+  keepPart(mine); await mine.kept
+  if (short) {
+    await forget(take.id)
+    say(drop ? takesOf(index).length ? 'Thrown away. The earlier take is still there.' : 'Thrown away.' : cut ? 'The microphone was taken away.' : 'Too short, so not saved. Wait for Speak.', drop ? '' : 'bad')
+  } else {
+    await stored('takes', 'readwrite', takes => takes.put({ ...take, parts: undefined, done: true })).catch(() => {})
+    take.mic.bars = await shapeOf(take)
+    pending.set(take.id, take); saved = take.id
+    if (cut) say('The recording was cut off. What you said until then is kept.', 'bad')
+  }
+  release(mine); now = undefined; mode = 'idle'; draw(); send()
+}
+
+/** Stops, and throws the running take away. */
+const drop = () => { if (taking()) stop(false, true) }
+
+// The microphone
+
+let mics = [], usual = '', wanted = JSON.parse(localStorage.getItem('mic') ?? 'null')
+/** Safari gives a microphone another id after some time, so its name counts too. */
+const chosenMic = () => wanted && (mics.find(({ deviceId }) => deviceId === wanted.deviceId) ?? mics.find(({ label }) => label === wanted.label))
+async function findMics() {
+  const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? []
+  // Before the microphone was allowed once, browsers give no names.
+  const found = all.filter(({ kind, deviceId, label }) => kind === 'audioinput' && label && deviceId !== 'default' && deviceId !== 'communications')
+  if (found.length || !all.some(({ kind }) => kind === 'audioinput')) mics = found
+  usual = all.find(({ kind, deviceId, label }) => kind === 'audioinput' && deviceId === 'default' && label)?.label.replace(/^.*? - /, '') ?? usual
+  const picked = chosenMic(), option = (text, value) => make('option', text, { value })
+  $('mic').replaceChildren(option(`Same as ${tablet ? 'this device' : 'the Mac'}${usual ? ` (${usual})` : ''}`, ''), ...mics.map(({ label, deviceId }) => option(label, deviceId)), ...wanted && !picked ? [option(`${wanted.label} (not found yet)`, 'gone')] : [])
+  $('mic').value = picked ? picked.deviceId : wanted ? 'gone' : ''
+}
+$('mic').onchange = () => {
+  const mic = mics.find(({ deviceId }) => deviceId === $('mic').value)
+  wanted = mic ? { deviceId: mic.deviceId, label: mic.label } : null
+  localStorage.setItem('mic', JSON.stringify(wanted)); findMics(); $('mic').blur()
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', findMics)
+
+// Listening back
+
+const player = new Audio()
+let playing, there          // `there`: it plays in the draft around this page, over the picture
+function quiet() { player.pause(); if (there) tell('stop'); playing = there = undefined }
+const facts = ({ id, seconds, speech }) => ({ id, seconds, speech, url: `take/${request.id}/${id}.wav` })
+/** `from` is where to start, from 0 to 1. */
+async function listen(id, from) {
+  if (playing === id && from === undefined) { quiet(); return draw() }
+  if (playing === id && player.duration) { player.currentTime = from * player.duration; return }
+  quiet()
+  const take = pending.get(id)
+  // Only a take that the Mac has can play in the draft, which then says that it does.
+  if (inside && !take) { draw(); return tell('play', facts(takesOf(index).find(one => one.id === id))) }
+  playing = id
+  if (take && !take.url) take.url = URL.createObjectURL(await fileOf(take))
+  if (playing !== id) return
+  const url = new URL(take?.url ?? `${base}take/${request.id}/${id}.wav`, location).href
+  if (player.src === url && player.duration) player.currentTime = (from ?? 0) * player.duration
+  else { player.onloadedmetadata = () => { if (from) player.currentTime = from * player.duration }; player.src = url }
+  player.play().catch(error => { if (playing === id && error.name !== 'AbortError') { playing = undefined; say('I can\'t play that take here.', 'bad'); draw() } })
+  draw(); follow()
+}
+player.onplay = () => tell('playing', { on: true }); player.onpause = () => tell('playing', { on: false })
+player.onended = () => { playing = undefined; draw() }
+function follow() { if (playing) { wave(); requestAnimationFrame(follow) } }
+
+// What there is to say
+
+let request, index = 0, refused, sent = false, over = false, came = 0, done = false, ended = false, editing = false, live = []
+let others = []             // what waits in rex-browser and rex-dailies
+const places = new Map()
+
+function clear() { quiet(); refused = undefined; editing = false; saved = undefined }
+function update(list) {
+  came++
+  const still = list.find(({ id }) => id === request?.id)
+  if (still) request = still
+  else if (mode === 'idle') {
+    const old = request, wanted = params.get('r')
+    request = list.find(({ id }) => id === wanted) ?? list.find(({ waiting }) => waiting)
+    index = request ? places.get(request.id) ?? Math.max(0, request.lines.findIndex((_, i) => stateOf(i) !== 'good')) : 0
+    if (old && request) say(over ? 'Sent. This is the next one.' : 'That one was finished on another device.')
+    else if (!request) say('')
+    if (old) { clear(); ended = !request }
+    over = false
+  }
+  if (came === 1) tell('ready')
+  draw(); tellTake()
+}
+
+const takesOf = number => {
+  const { takes, chosen } = request.lines[number], here = [...pending.values()].filter(take => take.request === request.id && take.line === number && !takes.some(({ id }) => id === take.id))
+  const last = here.filter(({ mic }) => !mic.cut || !takes.length).at(-1)
+  return [...takes.map(take => ({ ...take, used: !last && take.id === chosen })), ...here.map(take => ({ id: take.id, recorded: take.at, bars: take.mic.bars, seconds: take.seconds, waiting: true, problem: take.problem, problems: take.mic.cut ? [{ message: 'The recording was cut off before Stop.' }] : [], used: take === last }))]
+}
+const usedOf = number => takesOf(number).find(({ used }) => used)
+/** todo, flawed, changed, unclear or good. */
+function stateOf(number) {
+  const take = usedOf(number)
+  if (!take) return 'todo'
+  if (take.accepted) return 'good'
+  if (take.problems?.length) return 'flawed'
+  if (!take.hearing) return 'good'
+  const { missing = [], extra = [], problem } = take.hearing
+  if (take.changed && (problem || missing.length || extra.length)) return 'changed'
+  return missing.length ? 'unclear' : 'good'
+}
+/** The next line that still needs a take, from here on and then from the top. */
+function upNext() {
+  const open = request.lines.map((_, i) => i).filter(i => i !== index && stateOf(i) !== 'good')
+  return open.find(i => i > index) ?? open[0]
+}
+
+/** Opens what waits in another tool, on this device. That page comes on top of this one. */
+function jump({ currentTarget: button }) {
+  const { app, id } = others[0]
+  button.disabled = true; button.textContent = 'Opening…'
+  post('next', { app, id, on: new URLSearchParams(location.hash.slice(1)).get('on') }).then(() => { button.textContent = 'Opened' }, error => { button.textContent = error.message }).finally(() => { button.disabled = false })
+}
+function go(number) {
+  if (mode !== 'idle' || sent || number === index || !request.lines[number]) return
+  clear(); index = number; places.set(request.id, index); say(''); draw()
+  document.querySelector('#lines [aria-current]')?.scrollIntoView({ block: 'nearest' })
+}
+const move = step => go(index + step)
+const change = (path, data) => post(path, { request: request.id, line: index, ...data }).catch(error => say(error.message, 'bad'))
+
+/** The unclear words are fine as they are. */
+function accept() {
+  const take = usedOf(index)
+  if (take && !take.waiting && !['todo', 'good'].includes(stateOf(index))) { say('Kept as it is.', 'good'); return change('accept', { take: take.id }) }
+}
+/** One key for all of it: record, stop, then keep it and record the next line. */
+function space() {
+  if (inside || mode !== 'idle' || !saved) return record()
+  accept(); const number = upNext()
+  if (number !== undefined) { go(number); return record() }
+  saved = undefined; say('That was the last line. Send them when you\'re ready.', 'good'); draw()
+}
+
+function edit() {
+  if (mode !== 'idle' || sent || !request || refused) return
+  quiet(); editing = true; draw()
+  const field = $('edit').firstChild; field.value = request.lines[index].text; field.focus(); field.select()
+}
+async function saveWords() {
+  const text = $('edit').firstChild.value.trim().replace(/\s+/g, ' ')
+  if (text && text !== request.lines[index].text) {
+    // It stays open when the Mac doesn't answer, so nothing has to be typed again.
+    try { await post('words', { request: request.id, line: index, text }) } catch (error) { return say(error.message, 'bad') }
+    saved = undefined; say('')
+  }
+  editing = false; draw()
+}
+
+async function finish() {
+  if (mode !== 'idle' || sent || !request) return
+  const { id } = request
+  quiet(); editing = false; sent = true; draw()
+  try {
+    while (left(id)) { send(); await new Promise(resolve => setTimeout(resolve, 300)) }
+    over = true; const used = usedOf(index)?.id; await post('finish', { request: id }); if (used) tell('used', { id: used }); else tell('closed')
+  } catch (error) { over = false; say(error.message, 'bad') }
+  sent = false; draw()
+}
+
+/** Only in a frame. With a take the request stays open, so nothing is lost. */
+function close() {
+  if (mode !== 'idle' || sent) return
+  quiet(); if (request && !takesOf(index).length) finish(); else tell('closed')
+}
+let told
+/** Tells the page around this one which take is in use, once the Mac has it. */
+function tellTake() {
+  const take = request && usedOf(index)
+  if (!take || take.waiting || take.id === told) return
+  told = take.id; tell('take', { ...facts(take), fresh: came > 1 })
+}
+
+// The page
+
+const ICONS = {
+  todo: '<circle cx="12" cy="12" r="9" stroke-dasharray="0.1 4.6" stroke-width="2.2"/>', good: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m7.8 12.4 2.8 2.8 5.6-6.2" stroke="var(--pane)" stroke-width="2"/>',
+  changed: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m8 16 .7-2.8 6-6 2.1 2.1-6 6z" stroke="var(--pane)" stroke-width="1.6"/>', unclear: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M12 7v6M12 16.6v.1" stroke="var(--pane)" stroke-width="2.3"/>',
+  wave: '<path d="M3 11v2M7 7.500v9M11 4v16M15 8v8M19 6v12M22 11v2"/>', back: '<path d="m15 5-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>',
+  play: '<path class="solid" d="M7 4.500v15l12.500-7.500z"/>', stop: '<rect class="solid" x="6" y="6" width="12" height="12" rx="1.500"/>', again: '<path d="M5 5v5h5M5.500 10A7.500 7.500 0 1 1 4.500 14"/>', trash: '<path d="M4 7h16M9 7V4.500h6V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+}
+ICONS.flawed = ICONS.unclear
+const WORDS = { flawed: 'Something is wrong with the sound', todo: 'Not recorded yet', good: 'Recorded', changed: 'Words changed since this take', unclear: 'Some words were unclear' }
+const SHORT = { flawed: 'Check the sound', changed: 'Words changed', unclear: 'Words unclear' }
+const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`
+/** Changes only what is different, so a button isn't replaced while somebody presses it. */
+function fill(id, html) { const it = $(id); if (it.was !== html) { it.was = html; it.innerHTML = html } }
+const key = (id, name, title, keys, off) => { fill(id, `${icon(name)}<span>${title}</span><kbd>${keys}</kbd>`); $(id).setAttribute('aria-label', title); $(id).disabled = off }
+
+const clock = seconds => `${Math.floor(seconds / 60)}:${(Math.floor(seconds % 60 * 10) / 10).toFixed(1).padStart(4, '0')}`
+function say(text, kind = '') { said = { text, kind }; note() }
+function note() { const [text, kind] = said?.text ? [said.text, said.kind] : about(); $('note').textContent = text; $('note').className = kind ?? '' }
+
+/** What to say when nothing just happened: about the take that is used, or what to do. */
+function about() {
+  if (!request || refused) return ['']
+  if (mode === 'starting') return ['Allow the microphone if you are asked.']
+  if (mode !== 'idle') return ['']
+  const take = usedOf(index)
+  if (!take) return [request.waiting ? touch ? 'Tap the yolk, and wait for Speak.' : 'Press Space, and wait for Speak.' : 'The agent isn\'t waiting right now. What you record is kept for it.']
+  if (take.waiting) return take.problem ? [take.problem, 'bad'] : ['Sending it to the Mac…']
+  const wrong = take.problems?.map(({ message }) => message).join(' ')
+  if (!take.hearing) return [wrong || 'Saved. Checking the words…', wrong && 'bad']
+  const { heard, missing, extra, problem } = take.hearing, same = !problem && !missing.length && !extra.length
+  const words = problem ? 'Saved. This Mac can\'t check the words.' : same ? take.changed ? 'The words match your take.' : 'Every word came out clear.' : heard ? `I heard: “${heard}”` : 'Saved, but I heard no words.'
+  return wrong ? [`${wrong} ${words}`, 'bad'] : [words, same && 'good']
+}
+
+const slices = Array.from({ length: BARS }, () => $('wave').appendChild(make('i', '')))
+/** The running take as it comes in, or the shape of the one that is used, with what was played in amber. */
+function wave() {
+  const running = taking(), take = !running && request && usedOf(index), last = live.slice(-BARS)
+  const spot = take && !there && playing === take.id && player.duration ? player.currentTime / player.duration : 0
+  const high = Math.max(now?.top ?? -120, (now?.room ?? -60) + 36), low = high - 30
+  slices.forEach((slice, i) => {
+    const value = running ? i < last.length ? Math.max(0, Math.min(1, (last[i] - low) / (high - low))) : 0 : Math.sqrt((take?.bars?.[i] ?? 0) / 100), on = running ? mode === 'speak' && i < last.length : i / BARS < spot
+    if (slice.was !== value) { slice.was = value; slice.style.height = `max(2px, ${(value * 100).toFixed(1)}%)` } if (slice.className !== (on ? 'on' : '')) slice.className = on ? 'on' : ''
+  })
+}
+
+/** Makes a long line smaller until all of it shows, down to a size that can still be read from a chair. */
+function fit() {
+  const text = $('text'), room = $('words')
+  text.style.fontSize = ''
+  for (let size = parseFloat(getComputedStyle(text).fontSize); size > 19 && room.scrollHeight > room.clientHeight + 1; size -= 1) text.style.fontSize = `${size - 1}px`
+}
+
+const narrow = matchMedia('(max-width: 760px)')
+let drawn, pressed = false, released, folded = narrow.matches
+narrow.onchange = () => { folded = narrow.matches; draw() }
+/** The most that a frame may be tall. Once the full form didn't fit, it stays low until there is more room, so that no button jumps. */
+let most = Infinity
+function squeeze() { if (inside && document.body.offsetHeight > most) document.body.classList.add('low') }
+function draw() {
+  note()
+  const several = request?.lines.length > 1, running = taking(), busy = mode !== 'idle' || sent
+  const more = others.length ? `${others[0].title}${others.length > 1 ? ` and ${others.length - 1} more` : ''}` : ''
+  for (const it of ['main', '#send', '#from', '#place']) document.querySelector(it).hidden = !request
+  $('fold').hidden = !several; $('lines').hidden = !several || folded; $('fold').setAttribute('aria-expanded', !folded)
+  document.querySelector('main').hidden ||= !!refused || (!folded && several && narrow.matches); $('panel').hidden = !!request && !refused
+  $('other').hidden = framed || !request || !more || busy; if ($('other').was !== more) { $('other').was = more; $('other').textContent = `Also waiting: ${more}` }
+  // The tab closes on this, so not while a take is still on its way.
+  if (came && !request && !left() && !done) { done = true; tell('done') }
+  if (!request) { if (came) panel(inside && ended ? 'Your take is in the draft.' : ended ? 'All done.' : 'Nothing to say right now.', left() ? 'One take is still on its way to the Mac. Keep this page open.' : framed ? '' : more ? 'Something else is waiting for you.' : 'You can close this page.', ...more && !framed ? [make('button', `Next: ${more}`, { className: 'pill main', onclick: jump })] : []); drawn = ''; closeBox(); return }
+
+  const { text, name } = request.lines[index], states = request.lines.map((_, i) => stateOf(i)), state = states[index], takes = takesOf(index), take = takes.find(({ used }) => used), count = states.filter(state => state !== 'todo').length, following = upNext()
+  $('from').firstChild.textContent = request.from; $('place').textContent = several ? `Line ${index + 1} of ${request.lines.length}` : ''
+  $('close').hidden = !inside; $('close').disabled = busy; $('send').hidden = inside && !count
+  $('send').textContent = sent ? 'Sending…' : inside ? 'Use this take' : !count ? 'Not now' : count < request.lines.length ? `Send ${count} of ${request.lines.length}` : 'Send'
+  $('send').disabled = busy; $('send').className = count === request.lines.length ? 'pill main' : 'pill'
+
+  $('name').textContent = several ? name : ''; $('state').className = state; fill('state', `${icon(state)}<span>${WORDS[state]}</span>`); $('fine').hidden = take?.waiting || ['todo', 'good'].includes(state) || busy
+  $('change').disabled = busy || editing
+  fill('history', `${icon('wave')}<span>Takes (${takes.length})</span>`); $('history').disabled = busy || !takes.length
+  // A hidden field can keep the focus, and with it the keys.
+  if (!editing && $('edit').contains(document.activeElement)) document.activeElement.blur()
+  $('text').hidden = editing; $('edit').hidden = !editing; $('text').lang = $('edit').firstChild.lang = request.language; $('text').className = text.length > 160 ? 'long' : ''
+  const lost = state === 'unclear' ? take.hearing.unclear ?? [] : [], marked = JSON.stringify([text, lost])
+  if ($('text').was !== marked) { $('text').was = marked; $('text').replaceChildren(...text.split(/\s+/).flatMap((word, i) => [i ? ' ' : '', lost.includes(i) ? make('u', word) : word])) }
+
+  fit(); squeeze()
+
+  document.body.classList.toggle('speak', mode === 'speak')
+  $('word').textContent = { starting: 'Starting…', hush: 'Wait…', speak: 'Speak', saving: 'Saving…' }[mode] ?? (saved && saved === take?.id ? 'Saved' : 'Ready')
+  if (!running) $('clock').textContent = take?.seconds ? clock(take.seconds) : ''
+  $('record').className = running ? 'on' : mode === 'idle' ? '' : 'busy'; $('record').disabled = busy && !running
+  $('record').setAttribute('aria-label', running ? 'Stop and save' : takes.length ? 'Record again' : 'Record')
+  $('under').textContent = running ? 'Stop and save' : busy ? '\u00a0' : touch ? takes.length ? 'Record again' : 'Record' : saved && !inside ? `Space: ${following === undefined ? 'keep it' : 'next line'}` : `Space: record${takes.length ? ' again' : ''}`
+  key('back', 'back', 'Back', '←', busy || !index); key('next', 'next', 'Next', '→', busy || index === states.length - 1)
+  for (const id of ['back', 'next']) $(id).style.visibility = several ? '' : 'hidden'
+  key('play', playing ? 'stop' : 'play', playing ? 'Stop playing' : 'Play', 'P', busy || !take); $('play').children[1].textContent = playing ? 'Stop' : 'Play'
+  if (running) key('again', 'trash', 'Throw away', 'esc', false); else key('again', 'again', 'Again', 'R', busy || !takes.length)
+  $('mic').disabled = busy; $('after').textContent = following === undefined || !several ? '' : `Next: ${request.lines[following].text}`
+  $('wave').className = take && !busy ? 'play' : ''; wave()
+
+  const now = JSON.stringify([takes, playing, busy, index, request, states])
+  if (now === drawn || pressed) return
+  drawn = now
+  const focused = document.activeElement?.dataset?.key
+  const row = i => {
+    const { name, text } = request.lines[i], state = states[i], button = make('button', '', { disabled: busy, title: WORDS[state], onclick: () => { if (narrow.matches) folded = true; go(i); draw() } }), seconds = usedOf(i)?.seconds
+    button.innerHTML = icon(state); button.firstChild.setAttribute('class', state)
+    button.append(make('b', text), make('small', seconds ? clock(seconds) : ''), make('small', name), ...SHORT[state] ? [make('span', SHORT[state], { className: 'pill' })] : [])
+    button.setAttribute('aria-label', `${name}, ${WORDS[state]}: ${text}`); if (i === index) button.setAttribute('aria-current', 'true')
+    button.dataset.key = `line${i}`; return button
+  }
+  const part = (title, rows) => rows.length ? [make('h2', `${title} (${rows.length})`), ...rows.map(row)] : [], all = states.map((_, i) => i)
+  $('lines').replaceChildren(...part('To record', all.filter(i => states[i] !== 'good')), ...part('Done', all.filter(i => states[i] === 'good')))
+  if (!takes.length) closeBox()
+  $('box').firstChild.textContent = several ? `Takes of ${name}` : 'Takes'
+  $('takes').replaceChildren(...takes.map((take, i) => {
+    const row = make('li', ''), play = make('button', '', { onclick: () => listen(take.id) }), info = make('div', new Date(take.recorded).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' }))
+    play.innerHTML = icon(playing === take.id ? 'stop' : 'play'); play.dataset.key = `play${take.id}`; play.setAttribute('aria-label', `${playing === take.id ? 'Stop' : 'Play'} take ${i + 1}`)
+    if (take.seconds) info.append(make('small', clock(take.seconds), { className: 'todo' }))
+    if (take.waiting) info.append(make('small', 'Not sent to the Mac yet', { className: 'unclear' }))
+    if (take.problems?.length) info.append(make('small', take.problems.map(({ message }) => message).join(' '), { className: 'bad' }))
+    row.append(play, info, take.used ? make('span', 'In use', { className: 'good' }) : make('button', 'Use this one', { className: 'pill', disabled: busy || take.waiting || takes.some(({ used, waiting }) => used && waiting), onclick: () => { quiet(); say(''); change('choose', { take: take.id }) } }))
+    return row
+  }).reverse())
+  if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus()
+}
+
+function panel(title, text, ...rest) {
+  const kind = [title, text, ...rest.map(({ textContent }) => textContent)].join()
+  if ($('panel').dataset.kind === kind) return
+  $('panel').dataset.kind = kind
+  $('panel').replaceChildren(make('h1', title), make('p', text), ...rest)
+}
+
+/** The microphone doesn't work here: say why, and offer the other ways. */
+async function offer() {
+  const [title, text] = {
+    NotAllowedError: ['This browser may not use the microphone.', tablet ? 'Allow it in Settings › Apps › Rex › Microphone and try again.' : 'Allow it for this page, and for the browser in System Settings › Privacy & Security › Microphone.'],
+    NotFoundError: ['No microphone here.', 'Connect one and try again.'],
+    NotReadableError: ['Another app has the microphone.', 'Close it and try again.'],
+    NoMicrophoneHere: ['This browser has no microphone.', 'Your takes so far are kept.'],
+  }[refused] ?? ['The microphone didn\'t start.', `${refused}. Try again.`]
+  if (framed) { $('panel').dataset.kind = ''; return panel(title, text, make('button', 'Try again', { className: 'pill main', onclick: record })) }
+  const row = make('div', ''), link = make('input', '', { value: location.href, readOnly: true, onfocus: event => event.target.select() })
+  link.setAttribute('aria-label', 'Link to this page')
+  const copy = make('button', tablet ? 'Copy the link for Safari' : 'Copy the link', { className: 'pill', onclick: () => navigator.clipboard.writeText(location.href).then(() => { copy.textContent = tablet ? 'Copied. Paste it in Safari' : 'Copied' }, () => link.select()) })
+  row.append(make('button', 'Try again', { className: 'pill main', onclick: record }), copy)
+  $('panel').dataset.kind = ''; panel(title, `${text} Or go on somewhere else.`, row, link)
+  for (const { id, name } of await fetch(`${base}devices`).then(answer => answer.json()).catch(() => [])) {
+    const button = make('button', `Open on ${name}`, { className: 'pill', onclick: () => post('show', { request: request.id, on: id, now: true }).then(() => { button.textContent = `Opened on ${name}` }, error => { button.textContent = error.message }) })
+    row.append(button)
+  }
+}
+
+const closeBox = () => { if ($('box').matches(':popover-open')) $('box').hidePopover() }
+// Before it shows, so it never moves under a finger.
+$('box').addEventListener('beforetoggle', () => {
+  const { bottom, right } = $('history').getBoundingClientRect()
+  $('box').style.top = `${bottom + 8}px`; $('box').style.right = `${Math.max(12, innerWidth - right)}px`
+})
+$('record').onclick = record; $('again').onclick = () => mode === 'idle' ? record() : drop(); $('back').onclick = () => move(-1); $('next').onclick = () => move(1)
+$('play').onclick = () => { const id = playing ?? usedOf(index)?.id; if (id) listen(id) }
+$('wave').onclick = ({ clientX }) => { const take = usedOf(index), { left, width } = $('wave').getBoundingClientRect(); if (take && mode === 'idle') listen(take.id, Math.max(0, Math.min(.99, (clientX - left) / width))) }
+$('send').onclick = finish; $('close').onclick = close; $('other').onclick = jump; $('fine').onclick = accept; $('change').onclick = $('text').ondblclick = edit; $('cancel').onclick = () => { editing = false; say(''); draw() }; $('save').onclick = saveWords
+$('fold').onclick = () => { folded = !folded; draw() }
+$('edit').onkeydown = event => { if (event.key === 'Escape') $('cancel').click(); else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) saveWords(); else return; event.preventDefault() }
+// A button that was clicked gives the keys back, so Space records and doesn't press it again.
+document.addEventListener('click', ({ detail }) => { if (detail && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur() })
+document.addEventListener('keydown', event => {
+  const { key, metaKey, ctrlKey, altKey, repeat } = event, on = document.activeElement?.tagName
+  if (metaKey || ctrlKey || altKey || !request || refused || editing || ['INPUT', 'SELECT', 'TEXTAREA'].includes(on) || (key === ' ' && on === 'BUTTON') || $('box').matches(':popover-open')) return
+  const act = { ' ': space, Escape: () => mode === 'idle' && inside ? close() : drop(), ArrowLeft: () => move(-1), ArrowUp: () => move(-1), ArrowRight: () => move(1), ArrowDown: () => move(1), r: () => { if (mode === 'idle') record() }, p: () => { if (mode === 'idle') $('play').onclick() }, e: edit }[key.length > 1 ? key : key.toLowerCase()]
+  if (act) { event.preventDefault(); if (!repeat) act() }
+})
+// The lists wait while something is held down: a button that is replaced meanwhile never gets its click.
+addEventListener('pointerdown', () => { clearTimeout(released); pressed = true }, true)
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { released = setTimeout(() => { pressed = false; draw() }) }, true)
+document.body.classList.toggle('inside', inside); document.body.classList.toggle('tab', tab)
+// Another tab in front: no sound from behind it. A recording goes on, as only they may end it.
+if (tab) addEventListener('message', ({ origin, source, data }) => {
+  if (origin !== location.origin || source !== parent || data?.app !== 'rex-browser' || data.type !== 'front') return
+  if (data.on) focus(); else if (mode === 'idle') { quiet(); draw() }
+})
+if (inside) {
+  new ResizeObserver(() => { requestAnimationFrame(squeeze); if (came) tell('height', { height: Math.ceil(document.body.getBoundingClientRect().height) }) }).observe(document.body)
+  addEventListener('message', ({ origin, source, data }) => { if (origin === location.origin && source === parent && data?.app === 'rex-dailies') heard(data) })
+  const heard = ({ type, id = there ?? (request && usedOf(index)?.id), on, height }) => {
+    if (type === 'room') { most = height; document.body.classList.remove('low'); squeeze() }
+    if (type === 'playing' && on) { player.pause(); playing = there = id }
+    else if (type === 'playing' ? there === id : type === 'quiet' && !there) { player.pause(); playing = there = undefined }
+    draw()
+  }
+}
+document.body.classList.toggle('touch', touch); addEventListener('resize', draw)
+
+// The connection to the Mac
+
+let events, retry
+const connected = () => events?.readyState === 1
+function connect() {
+  clearTimeout(retry); events?.close(); events = new EventSource(`${base}events${framed ? `?request=${params.get('r')}` : ''}`)
+  events.onopen = () => { $('lost').hidden = true; send() }
+  events.addEventListener('others', ({ data }) => { others = JSON.parse(data); draw() })
+  events.onmessage = ({ data }) => update(JSON.parse(data))
+  events.onerror = () => {
+    $('lost').textContent = 'The Mac doesn\'t answer. Go on recording: this device keeps your takes.'; $('lost').hidden = false
+    if (events.readyState === 2) retry = setTimeout(connect, 3000)
+  }
+}
+// A page nobody looks at must not count as open, or the next request would show up there.
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'idle' && !left()) events.close(); else if (!document.hidden && !connected()) connect() })
+connect(); recover(); findMics(); draw()
+</script>
