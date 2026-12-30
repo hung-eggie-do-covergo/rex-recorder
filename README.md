@@ -13,8 +13,6 @@ You can listen back, say it again, and choose the take you like best. The Mac li
 
 **It only works with [Rex](https://www.superlogical.com/rex).** Rex carries the page to the device you are holding, and tells you which agent is waiting.
 
-It is a prototype: one person has used it, on one Mac, a MacBook and an iPad.
-
 - **Who can open the page:** only this Mac, and your own devices through Rex. The link has a secret in it, so don't share it.
 - **Your voice stays with you.** Takes are kept on the Mac, the words are checked there by macOS, and nothing goes to a service.
 - **Listen to a take before you use it.** Whether every bit of sound arrives was measured with made-up microphones only, not yet with a real one.
