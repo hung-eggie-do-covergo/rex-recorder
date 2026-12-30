@@ -1,7 +1,7 @@
 // Does Safari leave out sound of a real microphone? One tap and 30 seconds: the device beeps four times a second and hears itself.
 //   node tests/webkit/real.mjs [DEVICE]     DEVICE is a part of its name in Rex, or "here" for this Mac's Safari
 //   node tests/webkit/real.mjs --self       checks the counting itself, without a device
-// It records in both ways at once: Web Audio, which the recorder used until now, and Safari's own recorder. Keeps no sound.
+// It records in both ways at once: Web Audio, which the recorder falls back to, and Safari's own recorder. Keeps no sound.
 import { execFileSync } from 'node:child_process'
 import http from 'node:http'
 

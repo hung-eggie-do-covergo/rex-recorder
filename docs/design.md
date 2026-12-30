@@ -27,10 +27,11 @@ It is one program: Rust, with the page inside, and Swift for hearing the words.
   then, about twice a minute. The recorder counts such holes and tells about them.
 - **Safari, with a microphone at 48 kHz:** Safari's own recorder writes the plain samples, ten times a second, and the page takes them out of its MP4. In the
   Mac's WebKit with a made-up microphone, not one was lost in 200 seconds.
-- **Safari otherwise, or an older one that can't write plain samples:** through Web Audio. There WebKit left out 0.7 seconds of each minute of the same made-up sound,
+- **Safari otherwise, or an older one that can't write plain samples:** through Web Audio. With the made-up microphone, WebKit left out 0.7 seconds of each minute there,
   in small bits and with no silence in their place, so the recorder can't notice. `tests/webkit/mac.mjs` checks for this.
 
-No real microphone has been measured yet. `tests/webkit/real.mjs` does that in half a minute: the device beeps and listens to itself.
+With a real microphone, an iPad's in Safari 27.2, neither way lost anything in one run of 30 seconds. A Mac's own hasn't been measured. `tests/webkit/real.mjs`
+does that in half a minute: the device beeps and listens to itself.
 
 **Loudness:** the louder file is at about -18 LUFS by its spoken part. It is one gain for the whole take, at most 36 dB, and a limiter only for peaks over
 -1.5 dB. There is no gate and no noise removal, so the noise of the room gets louder too. If the voice is less than 20 dB above it, the page asks them to come nearer.

@@ -3,6 +3,7 @@ name = "rex-recorder"
 version = "0.1.0"
 edition = "2024"
 description = "An agent asks for a line, you say it on the device you hold, and it gets the take"
+license = "Apache-2.0"
 publish = false
 
 [dependencies]

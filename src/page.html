@@ -361,7 +361,7 @@ async function straight(mine, track, cut) {
   heard(mine, { data: block.slice(0, at), lost, over: true })
 }
 
-/** Safari's own recorder writes every sample. Its Web Audio leaves some out, without a sound. False if this browser can't do it. */
+/** Safari's own recorder writes every sample. Its Web Audio left some out with a made-up microphone, not with an iPad's. False if this browser can't do it. */
 async function written(mine, cut) {
   const mimeType = 'audio/mp4; codecs=pcm'
   if (!window.MediaRecorder?.isTypeSupported(mimeType)) return false

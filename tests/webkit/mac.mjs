@@ -1,4 +1,4 @@
-// Everything said before Stop has to be in the take, and every sample of it: Safari's Web Audio leaves some out without a sound.
+// Everything said before Stop has to be in the take, and every sample of it: with this microphone, WebKit's Web Audio leaves some out, and no silence shows it.
 // Uses the Mac's own WebKit with its made-up microphone, in a very small window for a minute.
 //   node tests/webkit/mac.mjs FOLDER-FOR-THE-APP [tab]
 // With `tab` the page is in a frame of another page, as in rex-browser. For one long take: SECONDS=200 MINUTES=6

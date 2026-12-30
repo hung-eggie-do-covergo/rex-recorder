@@ -2,7 +2,7 @@
 
 # rex-recorder
 
-**Your voice, whenever an agent needs it.** Local-first, on your iPad or Mac, and in any Rex session.
+**Your voice, whenever an agent needs it.** Local-first, open source, and in any Rex session.
 
 Your agent makes a video, a demo or an app, and a line in it should be in your voice. It asks for the line, the recorder opens on
 the iPad or MacBook in front of you, and you say it. When you tap **Send**, the agent gets the sound and goes on.
@@ -15,43 +15,29 @@ You can listen back, say it again, and choose the take you like best. The Mac li
 
 - **Who can open the page:** only this Mac, and your own devices through Rex. The link has a secret in it, so don't share it.
 - **Your voice stays with you.** Takes are kept on the Mac, the words are checked there by macOS, and nothing goes to a service.
-- **Listen to a take before you use it.** Whether every bit of sound arrives was measured with made-up microphones only, not yet with a real one.
+- **Listen to a take before you use it.** With a real microphone, only an iPad's was measured, once for 30 seconds: nothing was missing.
 
 ## Install
 
-You need a Mac with Apple silicon and macOS 26 or newer. Only macOS 27 has been tried. You also need Rex, on this Mac and on the device you
-want to speak into. There, turn on **Remote Control** in Rex's settings, which lets the Mac open a page.
-
-With the package, `rex-recorder-macos-arm64.tar.gz`, in your Downloads:
+You need a Mac with Apple silicon and macOS 26 or newer (only macOS 27 has been tried), and Rex on this Mac and on the device you want to
+speak into.
 
 ```sh
-mkdir -p ~/.local/share/rex-recorder ~/.local/bin ~/.claude/skills
-cd ~/.local/share/rex-recorder
-tar xzf ~/Downloads/rex-recorder-macos-arm64.tar.gz
+mkdir rex-recorder && cd rex-recorder
+curl -L https://github.com/hung-eggie-do-covergo/rex-recorder/releases/latest/download/rex-recorder-macos-arm64.tar.gz | tar xz
+```
+
+Then let your agent use it, here Claude Code:
+
+```sh
+mkdir -p ~/.local/bin ~/.claude/skills
 ln -s "$PWD/rex-recorder" ~/.local/bin/
 ln -s "$PWD/skill/rex-recorder" ~/.claude/skills/
 ```
 
-The last line is for Claude Code. `~/.local/bin` has to be in your `PATH`, and an agent that already runs may need a new session.
+In Rex on the device you speak into, turn on **Remote Control** in the settings. That lets the Mac open a page there.
 
-If a browser downloaded the package, macOS may say that it can't check the file:
-
-1. Run `rex-recorder --help`. When macOS stops it, click **Done**.
-2. Open **System Settings > Privacy & Security**, scroll down to the message about rex-recorder, and click **Open Anyway**.
-3. Run `rex-recorder --help` again and click **Open**. macOS won't ask after that.
-
-**Update:** run the `cd` and `tar` lines again with the new package. The recorder changes to it by itself once nothing is being recorded.
-
-**Uninstall:**
-
-```sh
-rm ~/.local/bin/rex-recorder ~/.claude/skills/rex-recorder
-rm -r ~/.local/share/rex-recorder
-```
-
-Your takes are in `~/Library/Application Support/rex-recorder`. Delete that too if you don't want to keep them.
-
-**Build it yourself:** with Rust and Xcode's command line tools, `./package.sh` makes the same package in `dist/`.
+[More on installing](docs/install.md): downloading it by hand, building it, updating and uninstalling.
 
 ## Use
 
@@ -75,6 +61,7 @@ On your device:
 
 ## More
 
+- [Installing](docs/install.md): by hand, from the source, updating and uninstalling
 - [The reference](docs/reference.md): every option, what the agent gets, and the files
 - [How it works](docs/design.md): the sound, the server, security, and working with the other tools
 
@@ -84,4 +71,9 @@ Three tools for the moments when an agent needs you. Each works alone. Together 
 
 - **[rex-browser](https://github.com/hung-eggie-do-covergo/rex-browser):** a browser that you and your agents share. The recorder can be a tab in it.
 - **rex-recorder:** your voice, whenever an agent needs it.
-- **rex-dailies:** watch a draft video, point at the frame, and your agent gets the note. You can say a line again right there.
+- **[rex-dailies](https://github.com/hung-eggie-do-covergo/rex-dailies):** watch a draft video, point at the frame, and your agent gets the note. You can say a line again right there.
+
+## License
+
+[Apache-2.0](LICENSE). The package also has the licenses of the Rust libraries in the program. Not affiliated with Superlogical, Anthropic or Apple.
+The dinosaur in the logo is based on the one of Rex.
