@@ -92,9 +92,18 @@ Each tool works alone. Together they take turns, so no page opens over what you 
 </tr>
 <tr>
 <td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-dailies">rex-dailies</a> shows you a draft video, and your agent gets your notes with the exact frame. In a note you can say a line again, and hear it in the draft.</td>
-<td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-browser">rex-browser</a> is a browser that you and your agents share. With it, the recorder opens as a tab there. While you present in it, a strip can keep your voice line by line.</td>
+<td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-browser">rex-browser</a> is a browser that you and your agents share. With it, the recorder opens as a tab there.</td>
 </tr>
 </table>
+
+### Present once, and keep the film
+
+Present a web app in rex-browser while your agent clicks through it, and turn on the strip at the bottom. It keeps your voice, one take for each line. Your agent films the demo again
+with it, and the film opens in rex-dailies for your notes. One device is enough.
+
+<img src="docs/present.gif" alt="In rex-browser, an agent works in a lamp shop's order. The person turns on the recorder's strip under the page, which lights up and says Recording. They say &quot;The total is wrong, so I fix it.&quot; and the level moves with the voice. They tap Next, the agent corrects the total, and they go on with &quot;Now it can go out.&quot; until the order is approved.">
+
+*The real tools, sped up. The shop is made up, a script plays the person, and the voice is the Mac's.*
 
 ## License
 
