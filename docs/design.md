@@ -80,10 +80,14 @@ and hears `playing`, `quiet` and `room` (how tall it may be) from it: a take tha
 - **No light, no recording.** No message can turn it on. It keeps no sound during a pause, or while the strip is hidden, out of sight or in a tab behind, and then goes on with the
   same take. It can't notice when something lies on top of it.
 - **After a reload, or when the microphone stops,** it stays off until they tap again. What was said before that is kept, as with every take.
+- **A microphone that hears almost nothing** is named after 5 seconds of a line without a voice, with a **Change** button that opens the device's own list. A voice is a quarter of a second of
+  sound within 0.4 seconds, above -50 dB and 10 dB above the room: a headset far from the mouth still gives short bits that are louder than that. Once it heard a voice it says nothing more, as quiet then means
+  that they think, unless a whole line of more than 5 seconds passes without one. After the first take it also says when the microphone gives only 16 or 24 kHz.
+- **Another microphone in the middle of a line:** a take with a voice in it goes on with the new one, without the moment of the change. One without is kept too, and the line starts again.
 
 It hears `line` (`line`: the words, or empty for a step without any), `pause` (`on`) and `end` from the page around it, and tells it `ready`, `recording` (`on`: whether the light is on) and
 `done`. After each `ready` it has to hear again what holds now. `done` comes once the Mac has everything. It isn't in the queue, but while it records nothing else opens. A POST to `finish`
-ends it from the Mac when the device is gone. `tests/browser/live.mjs` shows all of it.
+ends it from the Mac when the device is gone. `tests/browser/live.mjs` and `deaf.mjs` show all of it.
 
 ## The code
 

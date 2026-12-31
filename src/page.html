@@ -129,6 +129,8 @@ html:has(.inside) { height: auto; }
 .speak #light { background: radial-gradient(circle at 34% 28%, #ffd2bb, #ff5a2a 45%, #cf2f08 92%); box-shadow: 0 0 0 3px #fffc, 0 0 0 4px #cf2f0855, 0 0 14px 3px #ff5a2a; }
 #status { flex: 1 1 auto; min-width: 78px; } #status * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #status b { font-weight: 600; } #status small { font-size: 12.5px; color: var(--muted); } #status small.bad { color: var(--hot); }
 #level { flex: 0 99 150px; min-width: 38px; height: 26px; display: none; justify-content: flex-end; align-items: center; gap: 2px; overflow: hidden; } .speak #level { display: flex; } #level i { flex: none; width: 3px; height: 2px; border-radius: 2px; background: var(--bar); }
+#another { flex: none; position: relative; min-height: 32px; padding: 0 13px; background: var(--ink); color: var(--canvas); font-weight: 500; } #another #mic { position: absolute; inset: -6px 0; width: 100%; max-width: none; min-height: 44px; font-size: 16px; opacity: 0; cursor: pointer; } #another:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 560px) { #strip:has(#another:not([hidden])) #level { display: none; } }
 #switch { flex: none; width: 68px; height: 44px; display: grid; place-items: center; } #switch::before { content: ""; grid-area: 1 / 1; width: 54px; height: 32px; border-radius: 99px; background: var(--soft); box-shadow: 0 0 0 1px var(--line), 0 1px 3px #0003 inset; }
 #switch::after { content: ""; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; translate: -11px 0; background: linear-gradient(#fff, #dcdcd8); box-shadow: 0 0 0 1px #181d161f, 0 2px 5px -1px #0006; }
 #switch[aria-checked=true]::before { background: var(--bar); } .speak #switch[aria-checked=true]::before { background: linear-gradient(#cf2f08, #f0602f); } #switch[aria-checked=true]::after { translate: 11px 0; } #switch:focus-visible { outline-offset: -4px; border-radius: 99px; }
@@ -172,7 +174,7 @@ html:has(.inside) { height: auto; }
   </section>
 </main>
 <div id="panel" class="pane" hidden></div>
-<section id="strip" aria-label="Recorder"><i id="light" aria-hidden="true"></i><div id="status" role="status"><b></b><small></small></div><div id="level" aria-hidden="true"></div><button id="switch" role="switch" aria-label="Keep my voice"></button></section>
+<section id="strip" aria-label="Recorder"><i id="light" aria-hidden="true"></i><div id="status" role="status"><b></b><small></small></div><div id="level" aria-hidden="true"></div><span id="another" class="pill" hidden>Change</span><button id="switch" role="switch" aria-label="Keep my voice"></button></section>
 <div id="box" class="pane" popover><h2></h2><ul id="takes" aria-label="Takes"></ul></div>
 <script type="module">
 const $ = id => document.getElementById(id), base = location.pathname, params = new URLSearchParams(location.search)
@@ -319,8 +321,8 @@ async function record() {
   const error = mine.failed
   if (error) {
     release(mine); now = undefined; mode = 'idle'
-    if (error.name === 'OverconstrainedError') { wanted = null; localStorage.removeItem('mic'); findMics(); say('That microphone is gone, so this uses the usual one. Record again.', 'bad'); return draw() }
-    refused = error.name; draw(); return strip || offer()
+    if (error.name === 'OverconstrainedError') { wanted = null; localStorage.removeItem('mic'); findMics(); say('That microphone is gone, so this uses the usual one. Record again.', 'bad'); letCarriedGo(); return draw() }
+    refused = error.name; letCarriedGo(); draw(); return strip || offer()
   }
   if (!strip) await claim(mine)
   stayAwake(mine)
@@ -490,12 +492,12 @@ function heard(mine, { data, over, lost = 0, late = 0 }) {
   // How loud a microphone is differs by 40 dB, so the shape goes from the room's own noise to the loudest word so far.
   const level = 20 * Math.log10(peak + 1e-6)
   if (level > -110) mine.room = Math.min(mine.room ?? 0, level)
+  if (strip && mode === 'speak' && !mine.held && line) listenFor(mine, level, data.length / take.rate)
   if (mode === 'speak') mine.top = Math.max(mine.top ?? -120, level)
   if (taking()) { live.push(level); if (strip) meter(); else { $('clock').textContent = clock(mine.seconds); wave() } }
   if (mode === 'speak') {
     if (peak > 0.99) mine.loud = Date.now()
-    // Somebody who presents may well say nothing at first.
-    const text = mine.seconds > (strip ? 20 : 4) && mine.peak < 0.003 ? `I can't hear you on ${take.mic.label || 'this microphone'}. Is it the right one?` : Date.now() - mine.loud < 1500 ? 'Too loud. Move back a little.' : ''
+    const text = !strip && mine.seconds > 4 && mine.peak < 0.003 ? `I can't hear you on ${take.mic.label || 'this microphone'}. Is it the right one?` : Date.now() - mine.loud < 1500 ? 'Too loud. Move back a little.' : ''
     if (text !== said.text) say(text, 'bad')
   }
 }
@@ -521,7 +523,7 @@ async function stop(cut = false, drop = false) {
   if (never > 0.1) take.mic.lost += never
   keepPart(mine); await mine.kept
   if (strip) {
-    for (const run of mine.runs ?? []) end(mine, run, cut)
+    for (const run of mine.runs ?? []) if (swapping && mine.voice && !run.until) { carried = run; run.lost -= mine.take.mic.lost ?? 0 } else end(mine, run, cut)
     await ending
     if (cut) say('The microphone stopped. Turn it on again to go on.', 'bad')
   } else if (short) {
@@ -539,7 +541,7 @@ async function stop(cut = false, drop = false) {
 // Beside a presentation: the microphone opens once, and its sound is shared out to a take for each line
 
 const ROOM = 1               // seconds that a take has before its line began and after the next one did
-let recovered, line = '', paused = false, leaving = false, lit = false, ending = Promise.resolve()
+let recovered, line = '', paused = false, leaving = false, lit = false, ending = Promise.resolve(), swapping = false, carried
 
 /** Whether they can see the light: no sound is kept without it. It can't tell when something lies on top. */
 function seen() {
@@ -555,7 +557,11 @@ const behind = mine => Math.min(3, mine.late + (Date.now() - mine.last) / 1000)
 /** Gives a new piece of sound to each take that is running. */
 function share(mine, part) {
   const held = paused || !seen()
-  if (!mine.runs) { mine.runs = []; mine.before = []; mine.held = held; if (!held) begin(mine) }
+  if (!mine.runs) {
+    mine.runs = []; mine.before = []; mine.held = held; mine.hits = []; mine.quiet = 0
+    if (carried?.take.text === line && carried.take.rate === mine.take.rate) { mine.runs.push(carried); carried = undefined } else letCarriedGo()
+    if (!held && !mine.runs.length) begin(mine)
+  }
   // The last word before a pause still gets its moment, with the light on.
   if (!held) mine.hold = undefined; else if (!mine.held) mine.hold ??= mine.seconds + mine.late + 0.25
   if (mine.held && !held) { mine.held = false; if (!mine.runs.length) begin(mine); draw() }
@@ -571,12 +577,15 @@ function add(run, part) { run.take.parts.push(part); run.waiting.push(part); run
 function begin(mine) {
   const late = behind(mine)
   for (const run of mine.runs) if (!run.until) { run.take.ended = run.seconds + late; run.until = run.take.ended + ROOM }
+  // Once a line had a voice in it, the microphone works, and quiet means that they think. A whole line without one says otherwise.
+  if (mine.voice || mine.quiet > PATIENCE) mine.works = mine.voice
+  mine.voice = false; mine.quiet = 0
   if (!line) return
   const { rate, mic } = mine.take, run = { take: { id: crypto.randomUUID(), request: request.id, text: line, at: Date.now(), rate, mic: { ...mic }, parts: [] }, waiting: [], number: 0, seconds: 0, lost: mic.lost ?? 0 }
   for (const part of mine.before) add(run, part)
   // At the very start nothing was said before it.
   if (mine.before.length) run.take.began = run.seconds + late
-  claim(run); mine.runs.push(run)
+  claim(run); mine.runs.push(run); madeWith.set(run.take.id, mic.label)
   post('busy', { recording: true }).catch(() => {})
 }
 function end(mine, run, cut = false) {
@@ -590,6 +599,30 @@ function end(mine, run, cut = false) {
   })()])
 }
 
+const PATIENCE = 5           // seconds of a line without a voice before it says so
+/** Whether there is a voice: 0.25 s of sound within 0.4 s. Level alone doesn't tell: far from a headset, short bits are as loud as speech into an iPad. */
+function listenFor(mine, level, seconds) {
+  const was = deaf()
+  mine.quiet += seconds; mine.hits.push(level > Math.max(-50, (mine.room ?? 0) + 10) ? seconds : 0)
+  while (mine.hits.length * seconds > 0.41) mine.hits.shift()
+  if (mine.hits.reduce((sum, hit) => sum + hit, 0) > 0.2) mine.voice = true
+  if (deaf() !== was) draw()
+}
+const deaf = () => lit && !now.works && !now.voice && now.quiet > PATIENCE
+const madeWith = new Map()   // the microphone of each take, by its id
+/** The rate that the Mac found in a take from this microphone, if it is a poor one: the browser says 48 kHz all the same. */
+function poor() {
+  const label = lit && now.take.mic.label
+  for (const { takes } of label ? request.lines : []) for (const { id, problems } of takes) if (madeWith.get(id) === label) { const rate = /[\d.]+ kHz/.exec(problems.find(({ code }) => code === 'narrow')?.message); if (rate) return rate[0] }
+}
+/** Goes on with another microphone. A take with a voice in it goes on too; one without is closed, and the line starts again. */
+async function swap() {
+  if (mode !== 'speak') return
+  swapping = true; await stop(); swapping = false
+  if (leaving) letCarriedGo(); else record()
+}
+function letCarriedGo() { if (carried) end({ runs: [], take: { mic: {} } }, carried); carried = undefined }
+
 /** The next line came on the screen. Without words, only the last one ends. */
 function nextLine(text) {
   line = text.trim().replace(/\s+/g, ' '); const mine = now
@@ -601,10 +634,10 @@ function nextLine(text) {
 async function leave() {
   if (leaving) return
   leaving = true
-  if (mode === 'starting') { release(now); now = undefined; mode = 'idle' } else if (mode === 'speak') stop()
+  if (mode === 'starting') { release(now); now = undefined; mode = 'idle'; letCarriedGo() } else if (mode === 'speak') stop()
   draw()
   while (now) await new Promise(resolve => setTimeout(resolve, 50))
-  await recovered
+  await recovered; await ending
   while (!done) {
     if (left()) send(); else await post('finish', { request: params.get('r') }).catch(() => {})
     await new Promise(resolve => setTimeout(resolve, 500))
@@ -634,7 +667,7 @@ async function findMics() {
 $('mic').onchange = () => {
   const mic = mics.find(({ deviceId }) => deviceId === $('mic').value)
   wanted = mic ? { deviceId: mic.deviceId, label: mic.label } : null
-  localStorage.setItem('mic', JSON.stringify(wanted)); findMics(); $('mic').blur()
+  localStorage.setItem('mic', JSON.stringify(wanted)); findMics(); $('mic').blur(); if (strip) swap()
 }
 navigator.mediaDevices?.addEventListener?.('devicechange', findMics)
 
@@ -916,12 +949,15 @@ function meter() { const tall = scale(), last = live = live.slice(-ticks.length)
 function drawStrip() {
   const on = mode === 'speak' || mode === 'saving', shines = on && !now.closed && !now.held, waiting = left(), [title, help] = refused ? why() : []
   if (shines !== lit) { lit = shines; tell('recording', { on: lit }) }
+  const label = now?.take.mic.label || 'this microphone', rate = poor(), doubt = deaf() ? `Almost nothing from ${label}.` : rate && `Only ${rate} from ${label}.`
   document.body.classList.toggle('speak', lit)
   const word = lit ? 'Recording' : mode === 'starting' ? 'Starting…' : done ? 'Done' : leaving ? 'Sending…' : on ? 'Paused' : title ?? 'Not recording'
   const away = !$('lost').hidden && 'The Mac doesn\'t answer. This device keeps your takes.'
-  const [text, bad] = help ? [help, true] : said?.text ? [said.text, true] : away && (on || waiting) ? [away, true] : mode === 'starting' ? ['Allow the microphone if you are asked.'] : leaving && !done ? ['Keep this page open.']
+  const [text, bad] = help ? [help, true] : said?.text ? [said.text, true] : away && (on || waiting) ? [away, true] : doubt ? [doubt, true] : mode === 'starting' ? ['Allow the microphone if you are asked.'] : leaving && !done ? ['Keep this page open.']
     : lit && !line ? ['No line yet.'] : on || done ? [''] : [request ? 'Turn it on to keep your voice.' : '']
   $('status').firstChild.textContent = word; $('status').lastChild.textContent = text; $('status').lastChild.className = bad ? 'bad' : ''; $('status').title = `${word}. ${text}`
+  // The device's own list opens over it, so it needs no room. It stays while that is open.
+  $('another').hidden = !doubt && document.activeElement !== $('mic'); $('mic').disabled = mode !== 'speak'
   $('switch').setAttribute('aria-checked', on); $('switch').disabled = !request || leaving || mode === 'starting' || mode === 'saving'
 }
 
@@ -977,7 +1013,7 @@ document.addEventListener('keydown', event => {
 // The lists wait while something is held down: a button that is replaced meanwhile never gets its click.
 addEventListener('pointerdown', () => { clearTimeout(released); pressed = true }, true)
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { released = setTimeout(() => { pressed = false; draw() }) }, true)
-document.body.classList.toggle('inside', inside); document.body.classList.toggle('tab', tab); document.body.classList.toggle('strip', strip)
+document.body.classList.toggle('inside', inside); document.body.classList.toggle('tab', tab); document.body.classList.toggle('strip', strip); if (strip) $('another').append($('mic'))
 // Another tab in front: no sound from behind it. A recording goes on, as only they may end it.
 if (tab) addEventListener('message', ({ origin, source, data }) => {
   if (origin !== location.origin || source !== parent || data?.app !== 'rex-browser' || data.type !== 'front') return
