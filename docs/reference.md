@@ -10,6 +10,7 @@ For agents, and for whoever wants the details. [How it works](design.md) has the
 | --- | --- |
 | `ask "LINE" "LINE"` | Asks for one or more lines, and waits until they are sent. |
 | `wait [ID]` | Waits again after `ask` was cut off. |
+| `live` | Keeps their voice line by line while they present in rex-browser, which runs it. |
 | `language LANG` | Installs a language on this Mac, so that the words can be checked. |
 
 - **Run it in the background.** It waits until they tap Send, which can take hours. If it is stopped, their takes are kept: `rex-recorder wait` in
@@ -59,12 +60,25 @@ What is as expected is left out, as agents pay for every word. These are only th
 peaks that would go over -1.5 dB. `original` is the take as it was recorded, untouched, and `gain_db` the gain.
 `speech` says where the words start and end in the file, in seconds. It is found by loudness, so leave a little room around it. It is missing if nothing stands out from the room.
 
+## While they present
+
+`rex-recorder live --out takes/` opens nothing. The first line on stdout is `{"id":"4e4823"}`, and the answer comes when the presentation is over. rex-browser runs it and shows the
+strip, see [how it works](design.md#beside-a-presentation). `--out` is a folder, and `--lang` is as with `ask`. The answer is the one above, with these differences:
+
+- **The lines** are those that were on the screen while it recorded, named `01`, `02` and so on in the order they were first said. Each row has its `line`, also with `as_written: true`.
+- **A line said twice** has the last take in which they said something. The others are in `other_takes`.
+- **`file: null`**: nothing was said, or it was no louder than the room. What was recorded is in `other_takes`.
+- **Use only `speech`:** a take has about a second of the lines before and after it, so that no word is lost. `speech` and `heard` leave those out, as far as there was a pause between them.
+- **Stopped early**, it has what was said until then. Exit code 3 means that nothing was recorded.
+
+If it was cut off, `rex-recorder wait ID` gets the answer. `wait` without the ID doesn't find it.
+
 ## Exit codes
 
 | Exit code | |
 | --- | --- |
 | 0 | They sent it. Lines may be skipped |
-| 3 | They tapped **Not now**. Don't ask again by yourself |
+| 3 | They tapped **Not now**, or presented without recording. Don't ask again by yourself |
 | 1 | Something went wrong, told on stderr |
 | 2 | Wrong use. This command asked nobody |
 

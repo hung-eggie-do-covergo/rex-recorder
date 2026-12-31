@@ -92,7 +92,7 @@ Each tool works alone. Together they take turns, so no page opens over what you 
 </tr>
 <tr>
 <td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-dailies">rex-dailies</a> shows you a draft video, and your agent gets your notes with the exact frame. In a note you can say a line again, and hear it in the draft.</td>
-<td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-browser">rex-browser</a> is a browser that you and your agents share. With it, the recorder opens as a tab there.</td>
+<td valign="top"><a href="https://github.com/hung-eggie-do-covergo/rex-browser">rex-browser</a> is a browser that you and your agents share. With it, the recorder opens as a tab there. While you present in it, a strip can keep your voice line by line.</td>
 </tr>
 </table>
 

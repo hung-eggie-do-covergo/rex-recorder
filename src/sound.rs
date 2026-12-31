@@ -23,6 +23,13 @@ fn wav(samples: impl ExactSizeIterator<Item = f64>, rate: u32) -> Vec<u8> {
     out
 }
 
+/// A part of a take, in seconds.
+pub fn cut(file: &[u8], from: f64, to: f64) -> Option<Vec<u8>> {
+    let (rate, samples) = read_wav(file).ok()?;
+    let at = |seconds: f64| ((seconds * rate as f64) as usize).min(samples.len());
+    Some(wav(samples.get(at(from)..at(to))?.iter().map(|s| *s as f64), rate))
+}
+
 fn db(power: f64) -> f64 { 10.0 * power.log10() }
 fn tenth(value: f64) -> f64 { (value * 10.0).round() / 10.0 }
 
@@ -110,7 +117,11 @@ fn bands(samples: &[f32], rate: u32, wanted: &[(f64, f64)]) -> Vec<f64> {
 pub struct Voice { pub from: f64, pub to: f64, /** How far it is above the noise of the room, in dB. */ pub over: f64 }
 
 /// Where the words start and end, in seconds. The room is quiet before and after, except for the key or the tap that starts and stops it.
-pub fn voice(file: &[u8]) -> Option<Voice> {
+pub fn voice(file: &[u8]) -> Option<Voice> { voice_between(file, None, None) }
+
+/// The same for one line of many: `began` is when its words came on the screen, and `ended` when the next ones did. People finish a line
+/// after that or start before, so the words are taken from pause to pause. Without a pause near it, nothing is left out.
+pub fn voice_between(file: &[u8], began: Option<f64>, ended: Option<f64>) -> Option<Voice> {
     let (rate, samples) = read_wav(file).ok()?;
     let size = rate as usize / 100;
     let levels: Vec<f64> = samples.chunks_exact(size).map(|part| {
@@ -126,14 +137,24 @@ pub fn voice(file: &[u8]) -> Option<Voice> {
     let sure = quiet + (loud - quiet) * 0.55;
     let words: Vec<(usize, usize)> = levels.chunk_by(|a, b| (*a > sure) == (*b > sure)).scan(0, |at, part| { let from = *at; *at += part.len(); Some((from, *at, part[0] > sure)) })
         .filter(|(from, to, over)| *over && to - from >= 8).map(|(from, to, _)| (from, to)).collect();
+    // The page keeps a second on both sides. A long pause there is a better place than a short one a little nearer.
+    let pause = |mark: f64| {
+        let (mark, calm) = (mark * 100.0, quiet + (loud - quiet) * 0.35);
+        let (start, end) = (((mark - 100.0).max(0.0) as usize).min(levels.len()), ((mark + 100.0).max(0.0) as usize).min(levels.len()));
+        levels[start..end].chunk_by(|a, b| (*a > calm) == (*b > calm)).scan(start, |at, part| { let from = *at; *at += part.len(); Some((from as f64, *at as f64, part[0] <= calm)) })
+            .filter(|(from, to, calm)| *calm && to - from >= 20.0).map(|(from, to, _)| ((from - mark).max(mark - to).max(0.0) - (to - from) / 2.0, (from + to) / 2.0))
+            .min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, middle)| middle as usize)
+    };
+    let (first, end) = (began.and_then(pause).unwrap_or(0), ended.and_then(pause).unwrap_or(levels.len()));
+    let words: Vec<(usize, usize)> = words.into_iter().filter(|(from, to)| *from >= first && *to <= end).collect();
     // From there on out to where the soft first and last sounds, such as an "h" or an "s", sink into the room.
     let soft = quiet + (loud - quiet) * 0.15;
     let heard = |at: &usize| levels[*at] > soft;
     let (mut from, mut to) = (words.first()?.0, words.last()?.1);
-    while let Some(at) = (from.saturating_sub(4)..from).find(heard) { from = at }
-    while let Some(at) = (to..(to + 4).min(levels.len())).rev().find(heard) { to = at + 1 }
+    while let Some(at) = (from.saturating_sub(4).max(first)..from).find(heard) { from = at }
+    while let Some(at) = (to..(to + 4).min(end)).rev().find(heard) { to = at + 1 }
     // The middle one of what isn't speech, as a click there says nothing about the room.
-    let mut room = [&levels[..from], &levels[to..]].concat();
+    let mut room = [&levels[first..from], &levels[to..end]].concat();
     room.sort_by(f64::total_cmp);
     let spoken: Vec<f64> = levels[from..to].iter().filter(|level| **level > sure).map(|level| 10f64.powf(level / 10.0)).collect();
     let over = db(spoken.iter().sum::<f64>() / spoken.len() as f64) - room.get(room.len() / 2).unwrap_or(&quiet);
@@ -290,6 +311,19 @@ pub mod tests {
         let Voice { from, to, .. } = voice(&wav(&take, 48000)).unwrap();
         assert!((from - 1.5).abs() < 0.03 && (to - 3.4).abs() < 0.03, "{from} {to}");
         assert!(voice(&wav(&tone(300.0, 0.0, 2.0), 48000)).is_none() && voice(b"").is_none());
+    }
+    #[test] fn a_line_gets_only_its_own_words() {
+        let mut take = tone(300.0, 0.0, 8.0);
+        for (from, to) in [(0.0, 0.7), (1.3, 2.0), (2.1, 5.2), (5.8, 8.0)] { for i in (from * 48000.0) as usize..(to * 48000.0) as usize { take[i] += 0.2 * (0.05 * i as f64).sin() } }
+        let take = wav(&take, 48000);
+        let near = |began, ended, from: f64, to: f64| { let got = voice_between(&take, began, ended).unwrap(); assert!((got.from - from).abs() < 0.03 && (got.to - to).abs() < 0.03, "{} {}", got.from, got.to) };
+        near(None, None, 0.0, 8.0); near(Some(1.0), Some(5.5), 1.3, 5.2);
+        // They still said the last word when the next line came, and had started this one before it came.
+        near(Some(1.5), Some(4.9), 1.3, 5.2);
+        // No pause near it: all of it stays.
+        near(Some(1.0), Some(3.5), 1.3, 8.0);
+        assert!(voice_between(&take, Some(0.9), Some(1.1)).is_none());
+        assert_eq!(read_wav(&cut(&take, -0.1, 0.5).unwrap()).unwrap().1.len(), 24000); assert!(cut(&take, 9.0, 1.0).is_none());
     }
     #[test] fn a_quiet_voice_comes_out_as_loud_as_a_draft() {
         let mut take = tone(300.0, 0.0, 5.0);

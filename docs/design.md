@@ -71,6 +71,20 @@ and passes its calls on to the address that `rex-recorder link` prints. That add
 The page tells the one around it `ready`, `height`, `recording`, `take`, `play`, `stop`, `playing`, `used` and `closed` by `postMessage`,
 and hears `playing`, `quiet` and `room` (how tall it may be) from it: a take that the Mac has plays there, over the picture. `tests/browser/inside.mjs` shows all of it.
 
+### Beside a presentation
+
+`rex-recorder live` makes a request without lines, and rex-browser shows it at `?r=ID&tab&live`: a strip of 44 px with a light, the level and a switch.
+
+- **The microphone opens once,** on a tap on the switch, and its sound is shared out to a take for each line. When the line changes, the old take goes on for a second and the new one
+  starts a second earlier. The Mac looks for the pause near the change, so `speech` has only the words of that line, and only those are compared.
+- **No light, no recording.** No message can turn it on. It keeps no sound during a pause, or while the strip is hidden, out of sight or in a tab behind, and then goes on with the
+  same take. It can't notice when something lies on top of it.
+- **After a reload, or when the microphone stops,** it stays off until they tap again. What was said before that is kept, as with every take.
+
+It hears `line` (`line`: the words, or empty for a step without any), `pause` (`on`) and `end` from the page around it, and tells it `ready`, `recording` (`on`: whether the light is on) and
+`done`. After each `ready` it has to hear again what holds now. `done` comes once the Mac has everything. It isn't in the queue, but while it records nothing else opens. A POST to `finish`
+ends it from the Mac when the device is gone. `tests/browser/live.mjs` shows all of it.
+
 ## The code
 
 | | |

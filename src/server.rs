@@ -29,6 +29,8 @@ struct Asked {
     #[serde(default = "yes")] opened: bool, #[serde(default)] on: Option<String>,
     /// It belongs to a page of rex-dailies, which shows it in a frame. Nobody else gets to see it.
     #[serde(default)] inside: bool,
+    /// It has no lines at first: each take brings the words that were on the screen of a presentation.
+    #[serde(default)] live: bool,
     lines: Vec<Line>,
 }
 fn yes() -> bool { true }
@@ -137,6 +139,7 @@ impl App {
         if request.lines.iter().any(|line| !others(line).is_empty()) { out["takes_folder"] = json!(folder(id)) }
         out["lines"] = request.lines.iter().map(|line| {
             let mut row = json!({ "name": line.name, "file": line.used().map(|take| folder(id).join(take.plays())) });
+            if request.live { row["line"] = json!(line.text) }
             if let Some(asked) = &line.asked { row["asked"] = json!(asked); row["line"] = json!(line.text) }
             if let Some(take) = line.used() {
                 row["seconds"] = json!(take.sound.seconds); row["lufs"] = json!(take.level.as_ref().map_or(take.sound.lufs, |level| level.lufs));
@@ -202,7 +205,11 @@ async fn events(State(app): Shared, Query(only): Query<Only>) -> Sse<impl Stream
 // Takes
 
 #[derive(Deserialize)]
-struct Sent { request: String, line: usize, id: String, at: Option<u64> }
+struct Sent {
+    request: String, #[serde(default)] line: usize, id: String, at: Option<u64>,
+    /// Only while presenting: the words of the line, and where in the take it began and the next one came, in seconds.
+    text: Option<String>, began: Option<f64>, ended: Option<f64>,
+}
 
 /// Saves a take, and answers only once it is on the disk, whole. The page deletes its own copy after that answer.
 async fn keep(State(app): Shared, Query(sent): Query<Sent>, headers: HeaderMap, body: Bytes) -> Answer {
@@ -213,27 +220,37 @@ async fn keep(State(app): Shared, Query(sent): Query<Sent>, headers: HeaderMap, 
         if hash(&body) != sum { return Err(fail(StatusCode::UNPROCESSABLE_ENTITY, "The take didn't arrive whole")) }
         let sound = sound::measure(&body).map_err(|error| fail(StatusCode::UNPROCESSABLE_ENTITY, error))?;
         let mic: Mic = serde_json::from_str(&mic).unwrap_or_default();
-        let voice = sound::voice(&body);
+        let voice = sound::voice_between(&body, sent.began, sent.ended);
         let problems = sound::problems(&sound, &mic, voice.as_ref().map(|voice| voice.over));
         // Before the lock, as it takes a while for a long take.
         let louder = voice.as_ref().and_then(|voice| sound::level(&body, voice.from, voice.to));
         let mut data = app.data();
-        data.used = now(); data.recording = 0;
+        data.used = now();
+        // While they present, the microphone stays open after a take.
+        if !data.requests.get(&sent.request).is_some_and(|request| request.live) { data.recording = 0 }
         let request = data.requests.get_mut(&sent.request).ok_or_else(|| missing("request"))?;
         let mut next = request.clone();
-        let line = next.lines.get_mut(sent.line).ok_or_else(|| missing("line"))?;
+        let number = match sent.text.filter(|_| next.live) {
+            Some(text) => next.lines.iter().position(|line| line.text == text).unwrap_or_else(|| {
+                next.lines.push(Line { name: format!("{:02}", next.lines.len() + 1), text, asked: None, chosen: None, takes: vec![] }); next.lines.len() - 1
+            }),
+            None => sent.line,
+        };
+        let line = next.lines.get_mut(number).ok_or_else(|| missing("line"))?;
         // The page sends it again when the first answer got lost.
         if line.takes.iter().any(|take| take.id == sent.id) { return Ok(Json(json!({ "saved": true }))) }
         let file = format!("{}-take{}.wav", line.name, line.takes.len() + 1);
         write_whole(&folder(&sent.request).join(&file), &body).map_err(broken)?;
         // One that comes in after the agent got its answer changes nothing, and one that was cut off doesn't replace a whole one.
-        if next.status == "open" && !(mic.cut && line.chosen.is_some()) { line.chosen = Some(sent.id.clone()) }
+        if next.status == "open" && !next.live && !(mic.cut && line.chosen.is_some()) { line.chosen = Some(sent.id.clone()) }
         let mut take = Take { id: sent.id.clone(), file, recorded: sent.at.unwrap_or_else(now), sound, mic, problems, hearing: None, said: line.text.clone(), accepted: false, speech: voice.map(|voice| (voice.from, voice.to)), level: None };
         take.keep_level(&folder(&sent.request), louder).map_err(broken)?;
         line.takes.push(take);
+        // The last one in which they said something: going back to a line in silence doesn't undo it.
+        if next.status == "open" && next.live { line.chosen = line.takes.iter().filter(|take| take.speech.is_some()).max_by_key(|take| (!take.mic.cut, take.recorded)).map(|take| take.id.clone()) }
         save(&next)?; *request = next;
         drop(data);
-        let _ = app.listen.send((sent.request, sent.line, sent.id, None)); app.tell();
+        let _ = app.listen.send((sent.request, number, sent.id, None)); app.tell();
         Ok(Json(json!({ "saved": true })))
     }).await.map_err(broken)?
 }
@@ -276,9 +293,16 @@ async fn listen(app: Arc<App>, mut queue: mpsc::UnboundedReceiver<ToHear>) {
             let data = app.data();
             let Some((request, line)) = data.requests.get(&id).and_then(|request| Some((request, request.lines.get(number)?))) else { continue };
             let Some(take) = line.takes.iter().find(|other| other.id == take) else { continue };
-            (folder(&id).join(take.plays()), line.text.clone(), request.language.clone(), take.sound.seconds)
+            // Around the words of this line are those of the lines before and after it.
+            if request.live && take.speech.is_none() { continue }
+            (folder(&id).join(take.plays()), line.text.clone(), request.language.clone(), take.sound.seconds, take.speech.filter(|_| request.live))
         };
-        let heard = match before { Some(before) => hearing::compare(&before, &job.1, &job.2).await, None => hearing::hear(&job.0, &job.1, &job.2, job.3).await };
+        let own = job.4.and_then(|(from, to)| {
+            let file = job.0.with_extension("words.wav");
+            write_whole(&file, &sound::cut(&fs::read(&job.0).ok()?, from - 0.1, to + 0.1)?).ok()?; Some(file)
+        });
+        let heard = match before { Some(before) => hearing::compare(&before, &job.1, &job.2).await, None => hearing::hear(own.as_ref().unwrap_or(&job.0), &job.1, &job.2, job.3).await };
+        if let Some(own) = own { let _ = fs::remove_file(own); }
         let mut data = app.data();
         if let Some(request) = data.requests.get_mut(&id) {
             let line = &mut request.lines[number];
@@ -296,12 +320,12 @@ async fn listen(app: Arc<App>, mut queue: mpsc::UnboundedReceiver<ToHear>) {
 #[derive(Deserialize)]
 struct NewLine { name: String, text: String }
 #[derive(Deserialize)]
-struct Ask { lines: Vec<NewLine>, language: String, from: String, cwd: String, out: Option<String>, on: Option<String>, no_open: bool, inside: bool }
+struct Ask { lines: Vec<NewLine>, language: String, from: String, cwd: String, out: Option<String>, on: Option<String>, no_open: bool, inside: bool, #[serde(default)] live: bool }
 
 async fn ask(State(app): Shared, Json(ask): Json<Ask>) -> Answer {
-    if ask.lines.is_empty() || ask.lines.iter().any(|line| line.name.contains('/') || line.name.starts_with('.')) { return Err(fail(StatusCode::BAD_REQUEST, "Bad lines")) }
+    if ask.lines.is_empty() != ask.live || ask.lines.iter().any(|line| line.name.contains('/') || line.name.starts_with('.')) { return Err(fail(StatusCode::BAD_REQUEST, "Bad lines")) }
     let request = Asked {
-        id: random(3), from: ask.from, cwd: ask.cwd, out: ask.out, language: ask.language, created: now(), status: "open".into(), delivered: false, opened: ask.no_open || ask.inside, on: ask.on, inside: ask.inside,
+        id: random(3), from: ask.from, cwd: ask.cwd, out: ask.out, language: ask.language, created: now(), status: "open".into(), delivered: false, opened: ask.no_open || ask.inside, on: ask.on, inside: ask.inside, live: ask.live,
         lines: ask.lines.into_iter().map(|line| Line { name: line.name, text: line.text, asked: None, chosen: None, takes: vec![] }).collect(),
     };
     make_folder(&folder(&request.id)).map_err(broken)?; save(&request)?;

@@ -122,6 +122,16 @@ html:has(.inside) { height: auto; }
 .low #keys { align-items: flex-end; } .low .key { padding-block: 4px 0; width: 80px; font-size: 13px; white-space: nowrap; } .low #yolk { gap: 3px; width: 126px; font-size: 13px; } .low #record { width: 62px; height: 62px; } .low #record i { width: 46px; height: 46px; } .low #record.on i { width: 24px; height: 24px; }
 
 .tab #from > :first-child { display: none; }
+/* Beside a presentation: a light, the level and a switch, 44 px high. The light and the color go on and off with the sound that is kept. */
+#strip { display: none; } .strip > :not(#strip) { display: none !important; }
+.strip { height: 44px; display: block; padding: 0; background: var(--pane); } .strip #strip { height: 44px; display: flex; align-items: center; gap: 11px; padding: 0 4px 0 14px; line-height: 1.2; } .strip.speak { --muted: var(--ink); --hot: var(--ink); --bar: var(--ink); }
+#light { width: 16px; height: 16px; flex: none; border-radius: 50%; background: var(--soft); box-shadow: 0 0 0 1px var(--line), 0 1px 2px #0003 inset; }
+.speak #light { background: radial-gradient(circle at 34% 28%, #ffd2bb, #ff5a2a 45%, #cf2f08 92%); box-shadow: 0 0 0 3px #fffc, 0 0 0 4px #cf2f0855, 0 0 14px 3px #ff5a2a; }
+#status { flex: 1 1 auto; min-width: 78px; } #status * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #status b { font-weight: 600; } #status small { font-size: 12.5px; color: var(--muted); } #status small.bad { color: var(--hot); }
+#level { flex: 0 99 150px; min-width: 38px; height: 26px; display: none; justify-content: flex-end; align-items: center; gap: 2px; overflow: hidden; } .speak #level { display: flex; } #level i { flex: none; width: 3px; height: 2px; border-radius: 2px; background: var(--bar); }
+#switch { flex: none; width: 68px; height: 44px; display: grid; place-items: center; } #switch::before { content: ""; grid-area: 1 / 1; width: 54px; height: 32px; border-radius: 99px; background: var(--soft); box-shadow: 0 0 0 1px var(--line), 0 1px 3px #0003 inset; }
+#switch::after { content: ""; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; translate: -11px 0; background: linear-gradient(#fff, #dcdcd8); box-shadow: 0 0 0 1px #181d161f, 0 2px 5px -1px #0006; }
+#switch[aria-checked=true]::before { background: var(--bar); } .speak #switch[aria-checked=true]::before { background: linear-gradient(#cf2f08, #f0602f); } #switch[aria-checked=true]::after { translate: 11px 0; } #switch:focus-visible { outline-offset: -4px; border-radius: 99px; }
 .touch kbd { display: none; } .touch .key { min-height: 56px; } .touch .pill, .touch #mic { min-height: 44px; } .touch #lines .pill { min-height: 0; } .touch #fold { width: 44px; height: 44px; }
 @media (max-width: 760px) {
   #lost { top: 62px; }
@@ -129,7 +139,7 @@ html:has(.inside) { height: auto; }
   #recorder { padding: 10px 8px; } #keys { gap: 0; } .key { width: 62px; font-size: 14px; white-space: normal; } #yolk { width: 104px; font-size: 14px; } #mic { max-width: 88%; } #after { display: none; }
 }
 @media (max-height: 700px) { header { min-height: 48px; } #stage { padding-bottom: 4px; } #recorder { gap: 4px; padding-block: 6px 8px; } #wave { height: 38px; } #note { min-height: 28px; } }
-@media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .5s; } #record i { transition: width .2s, height .2s, border-radius .2s; } }
+@media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .5s; } #record i { transition: width .2s, height .2s, border-radius .2s; } #switch::after { transition: translate .15s; } }
 </style>
 <body>
 <div id="lost" role="status" hidden></div>
@@ -162,12 +172,15 @@ html:has(.inside) { height: auto; }
   </section>
 </main>
 <div id="panel" class="pane" hidden></div>
+<section id="strip" aria-label="Recorder"><i id="light" aria-hidden="true"></i><div id="status" role="status"><b></b><small></small></div><div id="level" aria-hidden="true"></div><button id="switch" role="switch" aria-label="Keep my voice"></button></section>
 <div id="box" class="pane" popover><h2></h2><ul id="takes" aria-label="Takes"></ul></div>
 <script type="module">
 const $ = id => document.getElementById(id), base = location.pathname, params = new URLSearchParams(location.search)
 const HUSH = 1000, BARS = 150, touch = matchMedia('(hover: none)').matches, tablet = /iPad|iPhone/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 // In a frame the page shows one request and tells the page around it what happens: small in a note of rex-dailies, or as a tab of rex-browser.
 const inside = params.has('inside'), tab = params.has('tab'), framed = inside || tab
+// Beside a presentation it is only a strip, and keeps what they say line by line.
+const strip = params.has('live')
 const tell = (type, data) => { if (inside || tab && ['ready', 'recording', 'done'].includes(type)) parent.postMessage({ app: 'rex-recorder', request: params.get('r'), type, ...data }, location.origin) }
 const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props)
 const post = async (path, data) => { const answer = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }).catch(() => { throw new Error('The Mac doesn\'t answer. Try again in a moment.') }); const value = await answer.json(); if (!answer.ok) throw new Error(value.error); return value }
@@ -230,7 +243,8 @@ async function send() {
       const file = await fileOf(take)
       take.mic.bars ??= await shapeOf(take)
       take.sum ??= [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-      const query = new URLSearchParams({ request: take.request, line: take.line, id: take.id, at: take.at })
+      const query = new URLSearchParams({ request: take.request, id: take.id, at: take.at })
+      for (const name of ['line', 'text', 'began', 'ended']) if (take[name] !== undefined) query.set(name, take[name])
       const answer = await fetch(`${base}take?${query}`, { method: 'PUT', body: file, headers: { 'x-sha256': take.sum, 'x-mic': JSON.stringify(take.mic).replace(/[^ -~]/g, letter => `\\u${letter.charCodeAt().toString(16).padStart(4, '0')}`) } })
       const { saved, error } = await answer.json()
       if (!saved) { take.refused = answer.status === 404 || answer.status === 400; take.problem = error; continue }
@@ -246,7 +260,7 @@ const left = id => [...pending.values()].filter(take => !take.refused && (!id ||
 
 /** Finds what an earlier page left behind, such as a recording that was cut off when it closed. */
 async function recover() {
-  for (const take of await stored('takes', 'readonly', takes => takes.getAll()).catch(() => {}) ?? []) {
+  for (const take of (await stored('takes', 'readonly', takes => takes.getAll()).catch(() => {}) ?? []).sort((a, b) => a.at - b.at)) {
     if (pending.has(take.id)) continue
     // A page that still records holds the lock, so its take isn't touched.
     const free = take.done || !navigator.locks || await navigator.locks.request(take.id, { ifAvailable: true }, lock => !!lock)
@@ -288,7 +302,7 @@ async function record() {
   const take = { id: crypto.randomUUID(), request: request.id, line: index, at: Date.now(), parts: [], mic: {} }
   now = { take, waiting: [], number: 0, peak: 0, seconds: 0 }
   const mine = now
-  post('busy', { recording: true }).catch(() => {}); tell('recording', { on: true })
+  post('busy', { recording: true }).catch(() => {}); if (!strip) tell('recording', { on: true })
   const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 }
   if (!navigator.mediaDevices?.getUserMedia) mine.failed = new DOMException('', 'NoMicrophoneHere')
   for (let turn = 1; turn <= 2 && !mine.failed; turn++) {
@@ -306,12 +320,17 @@ async function record() {
   if (error) {
     release(mine); now = undefined; mode = 'idle'
     if (error.name === 'OverconstrainedError') { wanted = null; localStorage.removeItem('mic'); findMics(); say('That microphone is gone, so this uses the usual one. Record again.', 'bad'); return draw() }
-    refused = error.name; draw(); return offer()
+    refused = error.name; draw(); return strip || offer()
   }
-  await stored('takes', 'readwrite', takes => takes.put({ ...take, parts: undefined })).catch(() => {})
-  navigator.locks?.request(take.id, () => new Promise(resolve => { mine.release = resolve }))
-  navigator.wakeLock?.request('screen').then(lock => { if (now === mine) mine.awake = lock; else lock.release() }, () => {})
+  if (!strip) await claim(mine)
+  stayAwake(mine)
 }
+/** Writes down that a take has begun, and holds on to it, so that another page doesn't take it for one that was cut off. */
+function claim(holder) {
+  navigator.locks?.request(holder.take.id, () => new Promise(resolve => { holder.release = resolve }))
+  return stored('takes', 'readwrite', takes => takes.put({ ...holder.take, parts: undefined })).catch(() => {})
+}
+const stayAwake = mine => navigator.wakeLock?.request('screen').then(lock => { if (now === mine) mine.awake = lock; else lock.release() }, () => {})
 
 /** The microphone was taken away, or they tapped Stop, before the last step of the start was over. */
 const gone = mine => now !== mine || mode === 'saving'
@@ -329,6 +348,8 @@ async function open(mine, want) {
   const { take } = mine, picked = chosenMic()
   mine.step = 'getUserMedia'
   const stream = await navigator.mediaDevices.getUserMedia({ audio: picked ? { ...want, deviceId: { exact: picked.deviceId } } : want })
+  // They stopped presenting while the browser was still asking.
+  if (gone(mine)) return stream.getTracks().forEach(track => track.stop())
   mine.stream = stream
   const [track] = stream.getAudioTracks(), { sampleRate, echoCancellation, noiseSuppression, autoGainControl } = track.getSettings()
   take.rate = 48000; take.mic = { label: track.label, sampleRate, echoCancellation, noiseSuppression, autoGainControl, browser: navigator.userAgent }
@@ -440,7 +461,7 @@ function letGo(mine) {
 }
 function release(mine) {
   letGo(mine); session('auto')
-  mine.awake?.release().catch(() => {}); mine.release?.(); post('busy', { recording: false }).catch(() => {}); tell('recording', { on: false })
+  mine.awake?.release().catch(() => {}); mine.release?.(); post('busy', { recording: false }).catch(() => {}); if (!strip) tell('recording', { on: false })
 }
 
 /** 24 bits hold every sample of a microphone exactly. */
@@ -461,19 +482,20 @@ function heard(mine, { data, over, lost = 0, late = 0 }) {
   let peak = 0
   for (const value of data) peak = Math.max(peak, Math.abs(value))
   mine.peak = Math.max(mine.peak, peak); mine.seconds += data.length / take.rate; take.mic.lost = Math.max(0, lost)
-  if (data.length) { const part = to24(data); take.parts.push(part); mine.waiting.push(part) }
+  if (data.length) { const part = to24(data); if (strip) share(mine, part); else { take.parts.push(part); mine.waiting.push(part) } }
   if (mine.waiting.length >= 12 || over) keepPart(mine)
   if (over) return mine.stopped?.()
-  if (mode === 'starting') { mode = 'hush'; draw() }
+  if (mode === 'starting') { mode = strip ? 'speak' : 'hush'; draw() }
   if (mode === 'hush' && mine.seconds * 1000 > HUSH) { mode = 'speak'; draw() }
   // How loud a microphone is differs by 40 dB, so the shape goes from the room's own noise to the loudest word so far.
   const level = 20 * Math.log10(peak + 1e-6)
   if (level > -110) mine.room = Math.min(mine.room ?? 0, level)
   if (mode === 'speak') mine.top = Math.max(mine.top ?? -120, level)
-  if (taking()) { live.push(level); $('clock').textContent = clock(mine.seconds); wave() }
+  if (taking()) { live.push(level); if (strip) meter(); else { $('clock').textContent = clock(mine.seconds); wave() } }
   if (mode === 'speak') {
     if (peak > 0.99) mine.loud = Date.now()
-    const text = mine.seconds > 4 && mine.peak < 0.003 ? `I can't hear you on ${take.mic.label || 'this microphone'}. Is it the right one?` : Date.now() - mine.loud < 1500 ? 'Too loud. Move back a little.' : ''
+    // Somebody who presents may well say nothing at first.
+    const text = mine.seconds > (strip ? 20 : 4) && mine.peak < 0.003 ? `I can't hear you on ${take.mic.label || 'this microphone'}. Is it the right one?` : Date.now() - mine.loud < 1500 ? 'Too loud. Move back a little.' : ''
     if (text !== said.text) say(text, 'bad')
   }
 }
@@ -485,7 +507,7 @@ function keepPart(mine) {
 }
 
 async function stop(cut = false, drop = false) {
-  const mine = now, { take } = mine, short = drop || mode !== 'speak'
+  const mine = now, { take } = mine, short = !strip && (drop || mode !== 'speak')
   mode = 'saving'; say(''); draw()
   if (cut) take.mic.cut = true
   // What was said until now may still be on its way, and a last word needs a moment to fade.
@@ -498,7 +520,11 @@ async function stop(cut = false, drop = false) {
   // A microphone can stop giving sound without saying so.
   if (never > 0.1) take.mic.lost += never
   keepPart(mine); await mine.kept
-  if (short) {
+  if (strip) {
+    for (const run of mine.runs ?? []) end(mine, run, cut)
+    await ending
+    if (cut) say('The microphone stopped. Turn it on again to go on.', 'bad')
+  } else if (short) {
     await forget(take.id)
     say(drop ? takesOf(index).length ? 'Thrown away. The earlier take is still there.' : 'Thrown away.' : cut ? 'The microphone was taken away.' : 'Too short, so not saved. Wait for Speak.', drop ? '' : 'bad')
   } else {
@@ -509,6 +535,83 @@ async function stop(cut = false, drop = false) {
   }
   release(mine); now = undefined; mode = 'idle'; draw(); send()
 }
+
+// Beside a presentation: the microphone opens once, and its sound is shared out to a take for each line
+
+const ROOM = 1               // seconds that a take has before its line began and after the next one did
+let recovered, line = '', paused = false, leaving = false, lit = false, ending = Promise.resolve()
+
+/** Whether they can see the light: no sound is kept without it. It can't tell when something lies on top. */
+function seen() {
+  if (document.hidden) return false
+  const frame = window.frameElement
+  if (!frame) return true
+  const around = frame.getBoundingClientRect(), light = $('light').getBoundingClientRect(), x = around.x + light.x + light.width / 2, y = around.y + light.y + light.height / 2
+  return frame.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && x > around.left && x < Math.min(around.right, parent.innerWidth) && x > 0 && y > 0 && y < Math.min(around.bottom, parent.innerHeight)
+}
+/** What was said until now, but didn't come in yet, in seconds. */
+const behind = mine => Math.min(3, mine.late + (Date.now() - mine.last) / 1000)
+
+/** Gives a new piece of sound to each take that is running. */
+function share(mine, part) {
+  const held = paused || !seen()
+  if (!mine.runs) { mine.runs = []; mine.before = []; mine.held = held; if (!held) begin(mine) }
+  // The last word before a pause still gets its moment, with the light on.
+  if (!held) mine.hold = undefined; else if (!mine.held) mine.hold ??= mine.seconds + mine.late + 0.25
+  if (mine.held && !held) { mine.held = false; if (!mine.runs.length) begin(mine); draw() }
+  if (mine.held) return
+  for (const run of [...mine.runs]) { add(run, part); if (run.seconds >= run.until) end(mine, run) }
+  mine.before.push(part)
+  while (mine.before.slice(1).reduce((sum, { length }) => sum + length, 0) >= ROOM * 3 * mine.take.rate) mine.before.shift()
+  if (mine.seconds >= mine.hold) { mine.held = true; mine.hold = undefined; mine.before = []; for (const run of mine.runs) if (run.until) end(mine, run); draw() }
+}
+function add(run, part) { run.take.parts.push(part); run.waiting.push(part); run.seconds += part.length / 3 / run.take.rate; if (run.waiting.length >= 12) keepPart(run) }
+
+/** A line begins, so the one before it ends. */
+function begin(mine) {
+  const late = behind(mine)
+  for (const run of mine.runs) if (!run.until) { run.take.ended = run.seconds + late; run.until = run.take.ended + ROOM }
+  if (!line) return
+  const { rate, mic } = mine.take, run = { take: { id: crypto.randomUUID(), request: request.id, text: line, at: Date.now(), rate, mic: { ...mic }, parts: [] }, waiting: [], number: 0, seconds: 0, lost: mic.lost ?? 0 }
+  for (const part of mine.before) add(run, part)
+  // At the very start nothing was said before it.
+  if (mine.before.length) run.take.began = run.seconds + late
+  claim(run); mine.runs.push(run)
+  post('busy', { recording: true }).catch(() => {})
+}
+function end(mine, run, cut = false) {
+  const { take } = run
+  mine.runs = mine.runs.filter(other => other !== run)
+  take.seconds = run.seconds; take.mic.lost = Math.max(0, (mine.take.mic.lost ?? 0) - run.lost); if (cut) take.mic.cut = true
+  keepPart(run)
+  ending = Promise.all([ending, (async () => {
+    await run.kept; await stored('takes', 'readwrite', takes => takes.put({ ...take, parts: undefined, done: true })).catch(() => {})
+    run.release?.(); pending.set(take.id, take); draw(); send()
+  })()])
+}
+
+/** The next line came on the screen. Without words, only the last one ends. */
+function nextLine(text) {
+  line = text.trim().replace(/\s+/g, ' '); const mine = now
+  if (mode === 'speak' && !mine.held) begin(mine)
+  else if (mode === 'speak') for (const run of mine.runs) end(mine, run)
+  draw()
+}
+/** The presentation is over: what was said until now goes to the agent, however long the Mac takes to answer. */
+async function leave() {
+  if (leaving) return
+  leaving = true
+  if (mode === 'starting') { release(now); now = undefined; mode = 'idle' } else if (mode === 'speak') stop()
+  draw()
+  while (now) await new Promise(resolve => setTimeout(resolve, 50))
+  await recovered
+  while (!done) {
+    if (left()) send(); else await post('finish', { request: params.get('r') }).catch(() => {})
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+}
+// A microphone can stop without saying so, such as when the device slept. The light may not go on as if nothing happened.
+if (strip) setInterval(() => { if (mode === 'speak' && Date.now() - now.last > 4000) stop(true) }, 1000)
 
 /** Stops, and throws the running take away. */
 const drop = () => { if (taking()) stop(false, true) }
@@ -573,6 +676,8 @@ function update(list) {
   came++
   const still = list.find(({ id }) => id === request?.id)
   if (still) request = still
+  // It was ended from the Mac, so nobody waits for more.
+  else if (strip && mode === 'speak') return stop().then(() => update(list))
   else if (mode === 'idle') {
     const old = request, wanted = params.get('r')
     request = list.find(({ id }) => id === wanted) ?? list.find(({ waiting }) => waiting)
@@ -583,7 +688,7 @@ function update(list) {
     over = false
   }
   if (came === 1) tell('ready')
-  draw(); tellTake()
+  draw(); if (!strip) tellTake()
 }
 
 const takesOf = number => {
@@ -692,7 +797,7 @@ function fill(id, html) { const it = $(id); if (it.was !== html) { it.was = html
 const key = (id, name, title, keys, off) => { fill(id, `${icon(name)}<span>${title}</span><kbd>${keys}</kbd>`); $(id).setAttribute('aria-label', title); $(id).disabled = off }
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${(Math.floor(seconds % 60 * 10) / 10).toFixed(1).padStart(4, '0')}`
-function say(text, kind = '') { said = { text, kind }; note() }
+function say(text, kind = '') { said = { text, kind }; if (strip) draw(); else note() }
 function note() { const [text, kind] = said?.text ? [said.text, said.kind] : about(); $('note').textContent = text; $('note').className = kind ?? '' }
 
 /** What to say when nothing just happened: about the take that is used, or what to do. */
@@ -711,13 +816,14 @@ function about() {
 }
 
 const slices = Array.from({ length: BARS }, () => $('wave').appendChild(make('i', '')))
+/** How tall a level is drawn, from 0 to 1. */
+function scale() { const high = Math.max(now?.top ?? -120, (now?.room ?? -60) + 36); return level => Math.max(0, Math.min(1, (level - high + 30) / 30)) }
 /** The running take as it comes in, or the shape of the one that is used, with what was played in amber. */
 function wave() {
-  const running = taking(), take = !running && request && usedOf(index), last = live.slice(-BARS)
+  const tall = scale(), running = taking(), take = !running && request && usedOf(index), last = live.slice(-BARS)
   const spot = take && !there && playing === take.id && player.duration ? player.currentTime / player.duration : 0
-  const high = Math.max(now?.top ?? -120, (now?.room ?? -60) + 36), low = high - 30
   slices.forEach((slice, i) => {
-    const value = running ? i < last.length ? Math.max(0, Math.min(1, (last[i] - low) / (high - low))) : 0 : Math.sqrt((take?.bars?.[i] ?? 0) / 100), on = running ? mode === 'speak' && i < last.length : i / BARS < spot
+    const value = running ? i < last.length ? tall(last[i]) : 0 : Math.sqrt((take?.bars?.[i] ?? 0) / 100), on = running ? mode === 'speak' && i < last.length : i / BARS < spot
     if (slice.was !== value) { slice.was = value; slice.style.height = `max(2px, ${(value * 100).toFixed(1)}%)` } if (slice.className !== (on ? 'on' : '')) slice.className = on ? 'on' : ''
   })
 }
@@ -736,6 +842,9 @@ narrow.onchange = () => { folded = narrow.matches; draw() }
 let most = Infinity
 function squeeze() { if (inside && document.body.offsetHeight > most) document.body.classList.add('low') }
 function draw() {
+  // The tab closes on this, so not while a take is still on its way.
+  if (came && !request && !left() && !done) { done = true; tell('done') }
+  if (strip) return drawStrip()
   note()
   const several = request?.lines.length > 1, running = taking(), busy = mode !== 'idle' || sent
   const more = others.length ? `${others[0].title}${others.length > 1 ? ` and ${others.length - 1} more` : ''}` : ''
@@ -743,8 +852,6 @@ function draw() {
   $('fold').hidden = !several; $('lines').hidden = !several || folded; $('fold').setAttribute('aria-expanded', !folded)
   document.querySelector('main').hidden ||= !!refused || (!folded && several && narrow.matches); $('panel').hidden = !!request && !refused
   $('other').hidden = framed || !request || !more || busy; if ($('other').was !== more) { $('other').was = more; $('other').textContent = `Also waiting: ${more}` }
-  // The tab closes on this, so not while a take is still on its way.
-  if (came && !request && !left() && !done) { done = true; tell('done') }
   if (!request) { if (came) panel(inside && ended ? 'Your take is in the draft.' : ended ? 'All done.' : 'Nothing to say right now.', left() ? 'One take is still on its way to the Mac. Keep this page open.' : framed ? '' : more ? 'Something else is waiting for you.' : 'You can close this page.', ...more && !framed ? [make('button', `Next: ${more}`, { className: 'pill main', onclick: jump })] : []); drawn = ''; closeBox(); return }
 
   const { text, name } = request.lines[index], states = request.lines.map((_, i) => stateOf(i)), state = states[index], takes = takesOf(index), take = takes.find(({ used }) => used), count = states.filter(state => state !== 'todo').length, following = upNext()
@@ -804,6 +911,20 @@ function draw() {
   if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus()
 }
 
+const ticks = strip ? Array.from({ length: 30 }, () => $('level').appendChild(make('i', ''))) : []
+function meter() { const tall = scale(), last = live = live.slice(-ticks.length); ticks.forEach((tick, i) => { tick.style.height = `${2 + 24 * tall(last[i + last.length - ticks.length] ?? -120)}px` }) }
+function drawStrip() {
+  const on = mode === 'speak' || mode === 'saving', shines = on && !now.closed && !now.held, waiting = left(), [title, help] = refused ? why() : []
+  if (shines !== lit) { lit = shines; tell('recording', { on: lit }) }
+  document.body.classList.toggle('speak', lit)
+  const word = lit ? 'Recording' : mode === 'starting' ? 'Starting…' : done ? 'Done' : leaving ? 'Sending…' : on ? 'Paused' : title ?? 'Not recording'
+  const away = !$('lost').hidden && 'The Mac doesn\'t answer. This device keeps your takes.'
+  const [text, bad] = help ? [help, true] : said?.text ? [said.text, true] : away && (on || waiting) ? [away, true] : mode === 'starting' ? ['Allow the microphone if you are asked.'] : leaving && !done ? ['Keep this page open.']
+    : lit && !line ? ['No line yet.'] : on || done ? [''] : [request ? 'Turn it on to keep your voice.' : '']
+  $('status').firstChild.textContent = word; $('status').lastChild.textContent = text; $('status').lastChild.className = bad ? 'bad' : ''; $('status').title = `${word}. ${text}`
+  $('switch').setAttribute('aria-checked', on); $('switch').disabled = !request || leaving || mode === 'starting' || mode === 'saving'
+}
+
 function panel(title, text, ...rest) {
   const kind = [title, text, ...rest.map(({ textContent }) => textContent)].join()
   if ($('panel').dataset.kind === kind) return
@@ -811,14 +932,15 @@ function panel(title, text, ...rest) {
   $('panel').replaceChildren(make('h1', title), make('p', text), ...rest)
 }
 
-/** The microphone doesn't work here: say why, and offer the other ways. */
-async function offer() {
-  const [title, text] = {
+const why = () => ({
     NotAllowedError: ['This browser may not use the microphone.', tablet ? 'Allow it in Settings › Apps › Rex › Microphone and try again.' : 'Allow it for this page, and for the browser in System Settings › Privacy & Security › Microphone.'],
     NotFoundError: ['No microphone here.', 'Connect one and try again.'],
     NotReadableError: ['Another app has the microphone.', 'Close it and try again.'],
     NoMicrophoneHere: ['This browser has no microphone.', 'Your takes so far are kept.'],
-  }[refused] ?? ['The microphone didn\'t start.', `${refused}. Try again.`]
+  }[refused] ?? ['The microphone didn\'t start.', `${refused}. Try again.`])
+/** The microphone doesn't work here: say why, and offer the other ways. */
+async function offer() {
+  const [title, text] = why()
   if (framed) { $('panel').dataset.kind = ''; return panel(title, text, make('button', 'Try again', { className: 'pill main', onclick: record })) }
   const row = make('div', ''), link = make('input', '', { value: location.href, readOnly: true, onfocus: event => event.target.select() })
   link.setAttribute('aria-label', 'Link to this page')
@@ -841,24 +963,29 @@ $('record').onclick = record; $('again').onclick = () => mode === 'idle' ? recor
 $('play').onclick = () => { const id = playing ?? usedOf(index)?.id; if (id) listen(id) }
 $('wave').onclick = ({ clientX }) => { const take = usedOf(index), { left, width } = $('wave').getBoundingClientRect(); if (take && mode === 'idle') listen(take.id, Math.max(0, Math.min(.99, (clientX - left) / width))) }
 $('send').onclick = finish; $('close').onclick = close; $('other').onclick = jump; $('fine').onclick = accept; $('change').onclick = $('text').ondblclick = edit; $('cancel').onclick = () => { editing = false; say(''); draw() }; $('save').onclick = saveWords
+$('switch').onclick = () => { if (mode === 'speak') stop(); else record() }
 $('fold').onclick = () => { folded = !folded; draw() }
 $('edit').onkeydown = event => { if (event.key === 'Escape') $('cancel').click(); else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) saveWords(); else return; event.preventDefault() }
 // A button that was clicked gives the keys back, so Space records and doesn't press it again.
 document.addEventListener('click', ({ detail }) => { if (detail && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur() })
 document.addEventListener('keydown', event => {
   const { key, metaKey, ctrlKey, altKey, repeat } = event, on = document.activeElement?.tagName
-  if (metaKey || ctrlKey || altKey || !request || refused || editing || ['INPUT', 'SELECT', 'TEXTAREA'].includes(on) || (key === ' ' && on === 'BUTTON') || $('box').matches(':popover-open')) return
+  if (strip || metaKey || ctrlKey || altKey || !request || refused || editing || ['INPUT', 'SELECT', 'TEXTAREA'].includes(on) || (key === ' ' && on === 'BUTTON') || $('box').matches(':popover-open')) return
   const act = { ' ': space, Escape: () => mode === 'idle' && inside ? close() : drop(), ArrowLeft: () => move(-1), ArrowUp: () => move(-1), ArrowRight: () => move(1), ArrowDown: () => move(1), r: () => { if (mode === 'idle') record() }, p: () => { if (mode === 'idle') $('play').onclick() }, e: edit }[key.length > 1 ? key : key.toLowerCase()]
   if (act) { event.preventDefault(); if (!repeat) act() }
 })
 // The lists wait while something is held down: a button that is replaced meanwhile never gets its click.
 addEventListener('pointerdown', () => { clearTimeout(released); pressed = true }, true)
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { released = setTimeout(() => { pressed = false; draw() }) }, true)
-document.body.classList.toggle('inside', inside); document.body.classList.toggle('tab', tab)
+document.body.classList.toggle('inside', inside); document.body.classList.toggle('tab', tab); document.body.classList.toggle('strip', strip)
 // Another tab in front: no sound from behind it. A recording goes on, as only they may end it.
 if (tab) addEventListener('message', ({ origin, source, data }) => {
   if (origin !== location.origin || source !== parent || data?.app !== 'rex-browser' || data.type !== 'front') return
   if (data.on) focus(); else if (mode === 'idle') { quiet(); draw() }
+})
+if (strip) addEventListener('message', ({ origin, source, data }) => {
+  if (origin !== location.origin || source !== parent || data?.app !== 'rex-browser') return
+  if (data.type === 'line') nextLine(String(data.line ?? '')); else if (data.type === 'pause') paused = data.on === true; else if (data.type === 'end') leave()
 })
 if (inside) {
   new ResizeObserver(() => { requestAnimationFrame(squeeze); if (came) tell('height', { height: Math.ceil(document.body.getBoundingClientRect().height) }) }).observe(document.body)
@@ -878,15 +1005,15 @@ let events, retry
 const connected = () => events?.readyState === 1
 function connect() {
   clearTimeout(retry); events?.close(); events = new EventSource(`${base}events${framed ? `?request=${params.get('r')}` : ''}`)
-  events.onopen = () => { $('lost').hidden = true; send() }
+  events.onopen = () => { $('lost').hidden = true; draw(); send() }
   events.addEventListener('others', ({ data }) => { others = JSON.parse(data); draw() })
   events.onmessage = ({ data }) => update(JSON.parse(data))
   events.onerror = () => {
-    $('lost').textContent = 'The Mac doesn\'t answer. Go on recording: this device keeps your takes.'; $('lost').hidden = false
+    $('lost').textContent = 'The Mac doesn\'t answer. Go on recording: this device keeps your takes.'; if ($('lost').hidden) { $('lost').hidden = false; draw() }
     if (events.readyState === 2) retry = setTimeout(connect, 3000)
   }
 }
 // A page nobody looks at must not count as open, or the next request would show up there.
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'idle' && !left()) events.close(); else if (!document.hidden && !connected()) connect() })
-connect(); recover(); findMics(); draw()
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'idle' && !left()) events.close(); else if (!document.hidden && !connected()) connect(); if (strip && !document.hidden && now) stayAwake(now) })
+connect(); recovered = recover(); findMics(); draw()
 </script>

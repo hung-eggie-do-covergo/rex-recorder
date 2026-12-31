@@ -40,7 +40,16 @@ enum Cmd {
         /// For rex-dailies: it shows the page in a frame of its own, so nothing opens and nothing else lists it
         #[arg(long, hide = true)] inside: bool,
     },
-    /// Wait again after ask was cut off
+    /// For rex-browser: keeps their voice line by line while they present, in a strip inside its page
+    ///
+    /// Opens nothing. The first line on stdout is {"id":"..."}, for the address of the strip: ?r=ID&tab&live. Ends when the page says so.
+    Live {
+        /// A folder for the takes. Never overwrites. Without it, they stay in rex-recorder's own folder
+        #[arg(long, value_name = "DIR")] out: Option<PathBuf>,
+        /// The language they speak, such as vi-VN or de-DE
+        #[arg(long, default_value = "en-US")] lang: String,
+    },
+    /// Wait again after ask or live was cut off
     Wait {
         /// The request that ask printed. Without it, the one from this folder
         request: Option<String>,
@@ -179,7 +188,7 @@ fn show(id: String, mut now: bool) {
         match running(None).ok_or(Failed::Lost("The recorder is not running".into())).and_then(|link| call(&link, "show", Some(json!({ "request": id, "now": now })))) {
             Ok(value) => {
                 if let Some(shown) = value["shown"].as_str() { eprintln!("Shown on {shown}.") }
-                // rex-dailies asks again after a restart, so without it nobody reads the answer. macOS gives an orphan to process 1.
+                // The tool that shows it in a frame asks again after a restart, so without it nobody reads the answer. macOS gives an orphan to process 1.
                 if value["inside"] == true { while std::os::unix::process::parent_id() != 1 { sleep(Duration::from_secs(1)) } exit(1) }
                 return
             }
@@ -213,6 +222,19 @@ fn main() {
             let id = asked["id"].as_str().unwrap_or_default().to_string();
             eprintln!("Request {id}. If this is cut off: rex-recorder wait {id}\n{}", asked["link"].as_str().unwrap_or_default());
             wait(&id, block.as_deref(), now)
+        }
+        Cmd::Live { out, lang } => {
+            let out = out.map(|out| absolute(&out).unwrap_or(out));
+            // Nobody knows yet how many lines there will be. A second name makes it a folder.
+            if let Some(out) = &out { check_out(out, &["01", "02"]).unwrap_or_else(|error| quit(2, error)) }
+            if let Some(problem) = runtime.block_on(hearing::language(&lang))["problem"].as_str() { eprintln!("{problem}") }
+            let (link, cwd) = (connect().unwrap_or_else(|error| quit(1, error)), env::current_dir().unwrap_or_default());
+            let asked = call(&link, "ask", Some(json!({
+                "lines": [], "language": lang, "out": out, "cwd": cwd, "no_open": true, "inside": true, "live": true, "from": cwd.file_name().unwrap_or_default().to_string_lossy(),
+            }))).unwrap_or_else(|error| quit(1, error));
+            let id = asked["id"].as_str().unwrap_or_default().to_string();
+            println!("{}", json!({ "id": id })); eprintln!("If this is cut off: rex-recorder wait {id}");
+            wait(&id, None, false)
         }
         Cmd::Wait { request } => {
             let id = request.unwrap_or_else(|| {

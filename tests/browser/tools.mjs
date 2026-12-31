@@ -44,7 +44,7 @@ export function recorder(...args) {
   const child = spawn(program, args, { env, cwd: work }), run = { child, out: '', err: '' }
   started.push(child)
   child.stdout.on('data', data => { run.out += data }); child.stderr.on('data', data => { run.err += data })
-  run.ended = new Promise(resolve => child.on('close', code => resolve({ code, out: run.out.startsWith('{') ? JSON.parse(run.out) : run.out, err: run.err })))
+  run.ended = new Promise(resolve => child.on('close', code => resolve({ code, out: run.out.startsWith('{') ? JSON.parse(run.out.replace(/^{"id":.*\n/, '')) : run.out, err: run.err })))
   run.link = until(() => /http:\S+/.exec(run.err)?.[0], 'the link')
   run.link.catch(() => {})     // wait prints none
   return run

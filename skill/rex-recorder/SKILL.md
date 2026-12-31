@@ -19,5 +19,6 @@ It prints JSON. `as_written: true` means they said the line. Most other fields a
 - `file: null`: skipped. `other_takes`: other tries, in `takes_folder`.
 
 Exit code 3: they tapped Not now. Don't ask again by yourself.
+While they present in `rex-browser`, it keeps their voice line by line (`rex-recorder live`, which `rex-browser` runs). Use such a take only from `speech.from` to `speech.to`: around it are the words of other lines.
 For notes on a draft video use `rex-dailies`, for a website or a sign-in `rex-browser`.
 Takes start with a second or more of quiet room. `speech` has where the words start and end, in seconds.
